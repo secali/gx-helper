@@ -443,8 +443,8 @@ public static class HardwareControl
         }
 
         decimal health = (decimal)fullCapacity / (decimal)designCapacity;
-        Logger.WriteLine("Design Capacity: " + designCapacity + "mWh, Full Charge Capacity: " + fullCapacity + "mWh, Health: " + health + "%");
         batteryHealth = health * 100;
+        Logger.WriteLine("Design Capacity: " + designCapacity + "mWh, Full Charge Capacity: " + fullCapacity + "mWh, Health: " + Math.Round(batteryHealth, 1) + "%");
     }
 
 

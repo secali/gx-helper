@@ -426,7 +426,12 @@ namespace GHelper.USB
             if (brightness == 0) backlight = false;
 
             DirectBrightness(brightness, log);
-            if (AppConfig.IsAlly()) ApplyAura();
+            if (AppConfig.IsAlly())
+            {
+                ApplyAura();
+                string mode = TuningConfig.Current.Aura.AllyBrightnessMode?.ToLowerInvariant() ?? "default";
+                if (mode is "post_apply" or "both_5a_5d") DirectBrightness(brightness, log + "Post");
+            }
 
             if (brightness > 0)
             {
@@ -439,7 +444,26 @@ namespace GHelper.USB
         public static void DirectBrightness(int brightness, string log)
         {
             if (isACPI) Program.acpi.TUFKeyboardBrightness(brightness, log);
-            if (AppConfig.IsAlly()) AsusHid.SetFeatureAura([AsusHid.AURA_ID, 0xBA, 0xC5, 0xC4, (byte)brightness]);
+            if (AppConfig.IsAlly())
+            {
+                string mode = TuningConfig.Current.Aura.AllyBrightnessMode?.ToLowerInvariant() ?? "default";
+                switch (mode)
+                {
+                    case "write_5d":
+                        AsusHid.Write([AsusHid.AURA_ID, 0xBA, 0xC5, 0xC4, (byte)brightness], "Brightness5D");
+                        break;
+                    case "feature_5a":
+                        AsusHid.WriteInput([AsusHid.INPUT_ID, 0xBA, 0xC5, 0xC4, (byte)brightness], "Brightness5A");
+                        break;
+                    case "both_5a_5d":
+                        AsusHid.WriteInput([AsusHid.INPUT_ID, 0xBA, 0xC5, 0xC4, (byte)brightness], "Brightness5A");
+                        AsusHid.SetFeatureAura([AsusHid.AURA_ID, 0xBA, 0xC5, 0xC4, (byte)brightness]);
+                        break;
+                    default:
+                        AsusHid.SetFeatureAura([AsusHid.AURA_ID, 0xBA, 0xC5, 0xC4, (byte)brightness]);
+                        break;
+                }
+            }
             else AsusHid.WriteInput([AsusHid.INPUT_ID, 0xBA, 0xC5, 0xC4, (byte)brightness], log);
         }
 

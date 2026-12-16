@@ -61,6 +61,19 @@ namespace GHelper
 
         bool sliderGammaIgnore = false;
 
+        private const int WS_EX_NOACTIVATE = 0x08000000;
+        protected override bool ShowWithoutActivation => AppConfig.Is("nofocus") || TuningConfig.Current.Ui.NoActivateWindow;
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var p = base.CreateParams;
+                if (ShowWithoutActivation) p.ExStyle |= WS_EX_NOACTIVATE;
+                return p;
+            }
+        }
+
         public SettingsForm()
         {
 
@@ -765,7 +778,8 @@ namespace GHelper
             {
                 Logger.WriteLine("System Resume");
                 GPUModeControl.suspended = false;
-                BatteryControl.AutoBattery();
+                AsusHid.ResetAuraStream();
+                BatteryControl.AutoBattery(retry: 10000);
                 m.Result = (IntPtr)1;
             }
 
@@ -811,8 +825,9 @@ namespace GHelper
                         case 1:
                             Logger.WriteLine("Monitor Power On");
                             GPUModeControl.suspended = false;
+                            AsusHid.ResetAuraStream();
                             Thread.Sleep(1000);
-                            if (!Program.SetAutoModes(wakeup: true)) BatteryControl.AutoBattery();
+                            if (!Program.SetAutoModes(wakeup: true)) BatteryControl.AutoBattery(retry: 10000);
                             Task.Delay(2000).ContinueWith(_ => InputDispatcher.InitFNLock());
                             PeripheralsProvider.RestoreKeyboardLighting();
                             Program.hardwareOverlay?.ResumeForDisplayOn();

@@ -903,9 +903,12 @@ namespace GHelper
                 floor.Points.Clear();
 
                 byte[] floors = Program.acpi.GetFanFloor(device);
-                for (int i = 0; i < 8; i++)
-                    floor.Points.AddXY(30 + i * 10, floors[i]);
-                floor.Points.AddXY(tempMax, floors[7]);
+                if (floors is not null && floors.Length >= 8 && floors.Take(8).Any(b => b > 0))
+                {
+                    for (int i = 0; i < 8; i++)
+                        floor.Points.AddXY(30 + i * 10, floors[i]);
+                    floor.Points.AddXY(tempMax, floors[7]);
+                }
             }
 
         }
@@ -1002,6 +1005,12 @@ namespace GHelper
         {
             if (sender is null) return;
             CheckBox chk = (CheckBox)sender;
+
+            if (AppConfig.IsApplyPower() && AppConfig.IsFanRequired())
+            {
+                chk.Checked = true;
+                return;
+            }
 
             AppConfig.SetMode("auto_apply", chk.Checked ? 1 : 0);
             modeControl.SetPerformanceMode();
@@ -1245,7 +1254,10 @@ namespace GHelper
             bool autoFans = AppConfig.IsApplyPower() && AppConfig.IsFanRequired();
             bool applyFans = AppConfig.IsApplyFans();
 
-            checkApplyFans.Checked = applyFans;
+            checkApplyFans.Checked = applyFans || autoFans;
+            labelFansResult.Text = autoFans ? "Fan curve is required for power limits to work" : "";
+            labelFansResult.Visible = autoFans;
+            labelFansResult.ForeColor = autoFans ? colorGray : colorTurbo;
 
             if (autoFans || applyFans)
             {
@@ -1411,7 +1423,7 @@ namespace GHelper
             if (AppConfig.Is("xgm_fan"))
                 SaveProfile(seriesXGM, AsusFan.XGM);
 
-            modeControl.AutoFans();
+            modeControl.AutoFans(AppConfig.IsApplyPower() && AppConfig.IsFanRequired());
         }
 
         private void ChartCPU_MouseUp(object? sender, MouseEventArgs e)

@@ -3,7 +3,9 @@ using GHelper.Helpers;
 using GHelper.Input;
 using GHelper.Mode;
 using GHelper.USB;
-using HidSharp;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
 
 
 
@@ -42,7 +44,56 @@ namespace GHelper.Ally
         static ControllerMode _mode = ControllerMode.Auto;
         static ControllerMode _applyMode = ControllerMode.Mouse;
 
+        public static ControllerMode CurrentMode => _mode;
+        public static ControllerMode AppliedMode => _applyMode;
+        public static float LastFps { get; private set; }
+        public static int LastGpuUsage { get; private set; }
+        public static string LastForegroundApp { get; private set; } = "";
+
         static int _autoCount = 0;
+        static readonly object _applyLock = new();
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+
+        private static IntPtr _lastFgHwnd;
+        private static bool _lastFgIsGamepadApp;
+
+        static AllyControl()
+        {
+            TuningConfig.OnChanged += () => { _lastFgHwnd = IntPtr.Zero; };
+        }
+
+        private static bool IsForegroundGamepadApp()
+        {
+            var cfg = TuningConfig.Current.AllyAuto;
+            if (!cfg.EnableFseDetection || !AppConfig.IsNotFalse("auto_gamepad_fse")) return false;
+            IntPtr hwnd = GetForegroundWindow();
+            if (hwnd == IntPtr.Zero) return false;
+            if (hwnd == _lastFgHwnd) return _lastFgIsGamepadApp;
+
+            bool match = false;
+            string procName = "";
+            try
+            {
+                GetWindowThreadProcessId(hwnd, out uint pid);
+                if (pid != 0)
+                {
+                    using var proc = Process.GetProcessById((int)pid);
+                    procName = proc.ProcessName;
+                    match = cfg.GamepadApps.Any(a => string.Equals(a, procName, StringComparison.OrdinalIgnoreCase));
+                }
+            }
+            catch { }
+
+            _lastFgHwnd = hwnd;
+            _lastFgIsGamepadApp = match;
+            LastForegroundApp = procName;
+            return match;
+        }
 
         static int _upCount = 0;
         static int _downCount = 0;
@@ -396,12 +447,20 @@ namespace GHelper.Ally
             if (_mode == ControllerMode.Auto)
             {
                 if (fps > 0) usage = amdControl.GetiGpuUse();
-                ControllerMode newMode = (fps > 0 && usage > 15) ? ControllerMode.Gamepad : ControllerMode.Mouse;
+                LastFps = fps;
+                LastGpuUsage = usage ?? 0;
+
+                var cfg = TuningConfig.Current.AllyAuto;
+                bool wantGamepad = IsForegroundGamepadApp()
+                    || (_applyMode == ControllerMode.Gamepad ? (fps > 0 && usage > cfg.StayGpuUsage) : (fps > 0 && usage > cfg.EnterGpuUsage));
+
+                ControllerMode newMode = wantGamepad ? ControllerMode.Gamepad : ControllerMode.Mouse;
 
                 if (_applyMode != newMode) _autoCount++;
                 else _autoCount = 0;
 
-                if (_autoCount == 3)
+                int threshold = (newMode == ControllerMode.Gamepad) ? Math.Max(1, cfg.TicksToGamepad) : Math.Max(1, cfg.TicksToMouse);
+                if (_autoCount >= threshold)
                 {
                     _autoCount = 0;
                     ApplyMode(newMode);
@@ -526,72 +585,60 @@ namespace GHelper.Ally
             return code;
         }
 
-        static private void BindZone(BindingZone zone)
+        public record ButtonDef(string Key, BindingZone Zone, bool Right, string DefaultGamepad, string DefaultMouse, string? Default2 = null);
+
+        public static readonly ButtonDef[] Buttons =
+        [
+            new("du", BindingZone.DPadUpDown, false, BindDU, BindKBU, BindShowKeyboard),
+            new("dd", BindingZone.DPadUpDown, true, BindDD, BindKBD, BindShowDesktop),
+            new("dl", BindingZone.DPadLeftRight, false, BindDL, BindKBL, BindBrightnessDown),
+            new("dr", BindingZone.DPadLeftRight, true, BindDR, BindKBR, BindBrightnessUp),
+            new("ls", BindingZone.StickClick, false, BindLS, BindShift),
+            new("rs", BindingZone.StickClick, true, BindRS, BindMouseL, BindToggleMode),
+            new("lb", BindingZone.Bumper, false, BindLB, BindTab),
+            new("rb", BindingZone.Bumper, true, BindRB, BindMouseL),
+            new("a", BindingZone.AB, false, BindA, BindEnter),
+            new("b", BindingZone.AB, true, BindB, BindEsc),
+            new("x", BindingZone.XY, false, BindX, BindPgD, BindScreenshot),
+            new("y", BindingZone.XY, true, BindY, BindPgU, BindOverlay),
+            new("vb", BindingZone.ViewMenu, false, BindVB, BindVB),
+            new("mb", BindingZone.ViewMenu, true, BindMB, BindMB),
+            new("m2", BindingZone.M1M2, false, BindM2, BindM2, BindM2),
+            new("m1", BindingZone.M1M2, true, BindM1, BindM1, BindM1),
+            new("lt", BindingZone.Trigger, false, BindLT, BindShiftTab),
+            new("rt", BindingZone.Trigger, true, BindRT, BindMouseR),
+        ];
+
+        public static string? DefaultBinding(string key, string scope, bool secondary = false)
         {
-            string KeyL1, KeyR1;
-            string KeyL2, KeyR2;
+            ButtonDef? def = Buttons.FirstOrDefault(b => b.Key == key);
+            if (def is null) return null;
+            if (secondary) return def.Default2;
+            if (scope == "_mouse") return def.DefaultMouse;
+            if (scope == "_gamepad") return def.DefaultGamepad;
+            return null;
+        }
+
+        static string BindSuffix => _applyMode == ControllerMode.Mouse ? "_mouse" : "_gamepad";
+
+        static private string GetBindString(string name, string? bindDefault = null)
+        {
+            return AppConfig.GetString(name + BindSuffix) ?? AppConfig.GetString(name, bindDefault);
+        }
+
+        static private byte[]? BuildBindZonePacket(BindingZone zone)
+        {
+            ButtonDef left = Buttons.First(b => b.Zone == zone && !b.Right);
+            ButtonDef right = Buttons.First(b => b.Zone == zone && b.Right);
 
             bool desktop = (_applyMode == ControllerMode.Mouse);
 
-            switch (zone)
-            {
-                case BindingZone.DPadUpDown:
-                    KeyL1 = AppConfig.GetString("bind_du", desktop ? BindKBU : BindDU);
-                    KeyR1 = AppConfig.GetString("bind_dd", desktop ? BindKBD : BindDD);
-                    KeyL2 = AppConfig.GetString("bind2_du", BindShowKeyboard);
-                    KeyR2 = AppConfig.GetString("bind2_dd", BindShowDesktop);
-                    break;
-                case BindingZone.DPadLeftRight:
-                    KeyL1 = AppConfig.GetString("bind_dl", desktop ? BindKBL : BindDL);
-                    KeyR1 = AppConfig.GetString("bind_dr", desktop ? BindKBR : BindDR);
-                    KeyL2 = AppConfig.GetString("bind2_dl", BindBrightnessDown);
-                    KeyR2 = AppConfig.GetString("bind2_dr", BindBrightnessUp);
-                    break;
-                case BindingZone.StickClick:
-                    KeyL1 = AppConfig.GetString("bind_ls", desktop ? BindShift : BindLS);
-                    KeyR1 = AppConfig.GetString("bind_rs", desktop ? BindMouseL : BindRS);
-                    KeyL2 = AppConfig.GetString("bind2_ls");
-                    KeyR2 = AppConfig.GetString("bind2_rs", BindToggleMode);
-                    break;
-                case BindingZone.Bumper:
-                    KeyL1 = AppConfig.GetString("bind_lb", desktop ? BindTab : BindLB);
-                    KeyR1 = AppConfig.GetString("bind_rb", desktop ? BindMouseL : BindRB);
-                    KeyL2 = AppConfig.GetString("bind2_lb");
-                    KeyR2 = AppConfig.GetString("bind2_rb");
-                    break;
-                case BindingZone.AB:
-                    KeyL1 = AppConfig.GetString("bind_a", desktop ? BindEnter : BindA);
-                    KeyR1 = AppConfig.GetString("bind_b", desktop ? BindEsc : BindB);
-                    KeyL2 = AppConfig.GetString("bind2_a");
-                    KeyR2 = AppConfig.GetString("bind2_b");
-                    break;
-                case BindingZone.XY:
-                    KeyL1 = AppConfig.GetString("bind_x", desktop ? BindPgD : BindX);
-                    KeyR1 = AppConfig.GetString("bind_y", desktop ? BindPgU : BindY);
-                    KeyL2 = AppConfig.GetString("bind2_x", BindScreenshot);
-                    KeyR2 = AppConfig.GetString("bind2_y", BindOverlay);
-                    break;
-                case BindingZone.ViewMenu:
-                    KeyL1 = AppConfig.GetString("bind_vb", BindVB);
-                    KeyR1 = AppConfig.GetString("bind_mb", BindMB);
-                    KeyL2 = AppConfig.GetString("bind2_vb");
-                    KeyR2 = AppConfig.GetString("bind2_mb");
-                    break;
-                case BindingZone.M1M2:
-                    KeyL1 = AppConfig.GetString("bind_m2", BindM2);
-                    KeyR1 = AppConfig.GetString("bind_m1", BindM1);
-                    KeyL2 = AppConfig.GetString("bind2_m2", BindM2);
-                    KeyR2 = AppConfig.GetString("bind2_m1", BindM1);
-                    break;
-                default:
-                    KeyL1 = AppConfig.GetString("bind_lt", desktop ? BindShiftTab : BindLT);
-                    KeyR1 = AppConfig.GetString("bind_rt", desktop ? BindMouseR : BindRT);
-                    KeyL2 = AppConfig.GetString("bind2_lt");
-                    KeyR2 = AppConfig.GetString("bind2_rt");
-                    break;
-            }
+            string KeyL1 = GetBindString("bind_" + left.Key, desktop ? left.DefaultMouse : left.DefaultGamepad);
+            string KeyR1 = GetBindString("bind_" + right.Key, desktop ? right.DefaultMouse : right.DefaultGamepad);
+            string KeyL2 = GetBindString("bind2_" + left.Key, left.Default2);
+            string KeyR2 = GetBindString("bind2_" + right.Key, right.Default2);
 
-            if (KeyL1 == "" && KeyR1 == "") return;
+            if (KeyL1 == "" && KeyR1 == "") return null;
 
             byte[] bindings = new byte[50];
             byte[] init = new byte[] { AsusHid.INPUT_ID, 0xd1, 0x02, (byte)zone, 0x2c };
@@ -604,12 +651,10 @@ namespace GHelper.Ally
             DecodeBinding(KeyR1).CopyTo(bindings, 27);
             DecodeBinding(KeyR2).CopyTo(bindings, 38);
 
-            //AsusHid.WriteInput(CommandReady, null);
-            AsusHid.WriteInput(bindings, null);
-
+            return bindings;
         }
 
-        static private void SetTurbo()
+        static private byte[] BuildTurboPacket()
         {
             byte[] turbo = new byte[64];
             turbo[0] = AsusHid.INPUT_ID;
@@ -619,59 +664,55 @@ namespace GHelper.Ally
 
             // offset = 4 + (zone - 1) * 4,  layout: [L1, L2, R1, R2]
             // value = ms / 50  (0 = off, 1 = 50ms, 2 = 100ms ... 10 = 500ms)
-            void Z(int zone, string l1, string l2, string r1, string r2)
+            int T(string name)
             {
-                int o = 4 + (zone - 1) * 4;
-                turbo[o] = (byte)(AppConfig.Get(l1, 0) / 50);
-                turbo[o + 1] = (byte)(AppConfig.Get(l2, 0) / 50);
-                turbo[o + 2] = (byte)(AppConfig.Get(r1, 0) / 50);
-                turbo[o + 3] = (byte)(AppConfig.Get(r2, 0) / 50);
+                int ms = AppConfig.Get(name + BindSuffix, -1);
+                return ms >= 0 ? ms : AppConfig.Get(name, 0);
             }
 
-            Z(1, "turbo_du", "turbo2_du", "turbo_dd", "turbo2_dd");
-            Z(2, "turbo_dl", "turbo2_dl", "turbo_dr", "turbo2_dr");
-            Z(3, "turbo_ls", "turbo2_ls", "turbo_rs", "turbo2_rs");
-            Z(4, "turbo_lb", "turbo2_lb", "turbo_rb", "turbo2_rb");
-            Z(5, "turbo_a", "turbo2_a", "turbo_b", "turbo2_b");
-            Z(6, "turbo_x", "turbo2_x", "turbo_y", "turbo2_y");
-            Z(7, "turbo_vb", "turbo2_vb", "turbo_mb", "turbo2_mb");
-            Z(8, "turbo_m2", "turbo2_m2", "turbo_m1", "turbo2_m1");
-            Z(9, "turbo_lt", "turbo2_lt", "turbo_rt", "turbo2_rt");
+            foreach (ButtonDef button in Buttons)
+            {
+                int o = 4 + ((byte)button.Zone - 1) * 4 + (button.Right ? 2 : 0);
+                turbo[o] = (byte)(T("turbo_" + button.Key) / 50);
+                turbo[o + 1] = (byte)(T("turbo2_" + button.Key) / 50);
+            }
 
-            AsusHid.WriteInput(turbo, null);
+            return turbo;
         }
 
-        static void WakeUp()
+        static private List<(byte[] data, string? log)> BuildDeadzonePackets()
         {
-            AsusHid.InitInput();
+            var packets = new List<(byte[] data, string? log)>
+            {
+                (new byte[] { AsusHid.INPUT_ID, 0xd1, 4, 4,
+                    (byte)AppConfig.Get("ls_min", 0),
+                    (byte)AppConfig.Get("ls_max", 100),
+                    (byte)AppConfig.Get("rs_min", 0),
+                    (byte)AppConfig.Get("rs_max", 100)
+                }, null),
+                (new byte[] { AsusHid.INPUT_ID, 0xd1, 5, 4,
+                    (byte)AppConfig.Get("lt_min", 0),
+                    (byte)AppConfig.Get("lt_max", 100),
+                    (byte)AppConfig.Get("rt_min", 0),
+                    (byte)AppConfig.Get("rt_max", 100)
+                }, null),
+                (new byte[] { AsusHid.INPUT_ID, 0xd1, 6, 2,
+                    (byte)AppConfig.Get("vibra", 100),
+                    (byte)AppConfig.Get("vibra", 100)
+                }, null)
+            };
+
+            if (AppConfig.IsXboxAlly()) packets.Add((new byte[] { AsusHid.INPUT_ID, 0xd1, 0x1c, 2,
+                (byte)AppConfig.Get("vibra", 100),
+                (byte)AppConfig.Get("vibra", 100)
+            }, null));
+
+            return packets;
         }
 
         static public void SetDeadzones()
         {
-            AsusHid.WriteInput(new byte[] { AsusHid.INPUT_ID, 0xd1, 4, 4,
-                (byte)AppConfig.Get("ls_min", 0),
-                (byte)AppConfig.Get("ls_max", 100),
-                (byte)AppConfig.Get("rs_min", 0),
-                (byte)AppConfig.Get("rs_max", 100)
-            }, null);
-
-            AsusHid.WriteInput(new byte[] { AsusHid.INPUT_ID, 0xd1, 5, 4,
-                (byte)AppConfig.Get("lt_min", 0),
-                (byte)AppConfig.Get("lt_max", 100),
-                (byte)AppConfig.Get("rt_min", 0),
-                (byte)AppConfig.Get("rt_max", 100)
-            }, null);
-
-            AsusHid.WriteInput(new byte[] { AsusHid.INPUT_ID, 0xd1, 6, 2,
-                (byte)AppConfig.Get("vibra", 100),
-                (byte)AppConfig.Get("vibra", 100)
-            }, null);
-
-            if (AppConfig.IsXboxAlly()) AsusHid.WriteInput(new byte[] { AsusHid.INPUT_ID, 0xd1, 0x1c, 2,
-                (byte)AppConfig.Get("vibra", 100),
-                (byte)AppConfig.Get("vibra", 100)
-            }, null);
-
+            AsusHid.WriteInputBatch(BuildDeadzonePackets());
         }
 
         public static void DisableXBoxController(bool disabled)
@@ -685,61 +726,85 @@ namespace GHelper.Ally
             AsusHid.WriteInput([AsusHid.INPUT_ID, 0xD1, 0x1F, 0x01, enhanced], $"VibrationEnhanced: {enhanced}");
         }
 
+        public static void SetXboxExperience()
+        {
+            byte xbox = (byte)(AppConfig.Is("xbox_experience") ? 1 : 0);
+            AsusHid.WriteInput([AsusHid.INPUT_ID, 0xD1, 0x24, 0x01, xbox], $"XboxExperience: {xbox}");
+        }
+
         public static void ApplyMode(ControllerMode applyMode = ControllerMode.Auto, bool init = false)
         {
             Task.Run(() =>
             {
-
                 if (applyMode == ControllerMode.Skip) return;
 
-                HidStream? input = AsusHid.FindHidStream(AsusHid.INPUT_ID);
-                int count = 0;
-
-                while (input == null && count++ < 10)
+                lock (_applyLock)
                 {
-                    input = AsusHid.FindHidStream(AsusHid.INPUT_ID);
-                    Thread.Sleep(500);
+                    int count = 0;
+                    bool hasInput = AsusHid.FindDevices(AsusHid.INPUT_ID)?.Any() == true;
+
+                    while (!hasInput && count++ < 10)
+                    {
+                        Thread.Sleep(500);
+                        hasInput = AsusHid.FindDevices(AsusHid.INPUT_ID)?.Any() == true;
+                    }
+
+                    if (!hasInput)
+                    {
+                        Logger.WriteLine("Controller not found");
+                        return;
+                    }
+
+                    if (applyMode != ControllerMode.Auto) _applyMode = applyMode;
+
+                    var packets = new List<(byte[] data, string? log)>();
+
+                    if (init)
+                    {
+                        packets.Add(([AsusHid.INPUT_ID, .. Encoding.ASCII.GetBytes("ASUS Tech.Inc.")], "Input Init"));
+                        packets.Add(([AsusHid.INPUT_ID, 0xD1, 0x0B, 0x01, 0x01], "ControllerDisabled: False"));
+                        InputDispatcher.SetBacklightAuto();
+                    }
+
+                    packets.Add(([AsusHid.INPUT_ID, 0xD1, 0x01, 0x01, (byte)_applyMode], "Controller"));
+
+                    foreach (BindingZone zone in new[]
+                    {
+                        BindingZone.M1M2,
+                        BindingZone.DPadUpDown,
+                        BindingZone.DPadLeftRight,
+                        BindingZone.StickClick,
+                        BindingZone.Bumper,
+                        BindingZone.AB,
+                        BindingZone.XY,
+                        BindingZone.ViewMenu,
+                        BindingZone.Trigger
+                    })
+                    {
+                        var pkt = BuildBindZonePacket(zone);
+                        if (pkt is not null) packets.Add((pkt, null));
+                    }
+
+                    packets.Add((BuildTurboPacket(), null));
+                    packets.AddRange(BuildDeadzonePackets());
+
+                    if (AppConfig.IsXboxAlly())
+                    {
+                        byte enhanced = (byte)(AppConfig.Is("vibra_enhanced") ? 1 : 0);
+                        packets.Add(([AsusHid.INPUT_ID, 0xD1, 0x1F, 0x01, enhanced], $"VibrationEnhanced: {enhanced}"));
+                    }
+
+                    byte xbox = (byte)(AppConfig.Is("xbox_experience") ? 1 : 0);
+                    packets.Add(([AsusHid.INPUT_ID, 0xD1, 0x24, 0x01, xbox], $"XboxExperience: {xbox}"));
+
+                    AsusHid.WriteInputBatch(packets);
+
+                    if (init && AppConfig.Is("controller_disabled"))
+                    {
+                        Thread.Sleep(500);
+                        DisableXBoxController(true);
+                    }
                 }
-
-                if (input == null)
-                {
-                    Logger.WriteLine($"Controller not found");
-                    return;
-                }
-
-                input.Dispose();
-
-                if (applyMode != ControllerMode.Auto) _applyMode = applyMode;
-
-                if (init)
-                {
-                    WakeUp();
-                    DisableXBoxController(false);
-                    InputDispatcher.SetBacklightAuto();
-                }
-
-                AsusHid.WriteInput([AsusHid.INPUT_ID, 0xD1, 0x01, 0x01, (byte)_applyMode], "Controller");
-
-                BindZone(BindingZone.M1M2);
-                BindZone(BindingZone.DPadUpDown);
-                BindZone(BindingZone.DPadLeftRight);
-                BindZone(BindingZone.StickClick);
-                BindZone(BindingZone.Bumper);
-                BindZone(BindingZone.AB);
-                BindZone(BindingZone.XY);
-                BindZone(BindingZone.ViewMenu);
-                BindZone(BindingZone.Trigger);
-
-                SetTurbo();
-                SetDeadzones();
-                if (AppConfig.IsXboxAlly()) SetVibrationMode();
-
-                if (init && AppConfig.Is("controller_disabled"))
-                {
-                    Thread.Sleep(500);
-                    DisableXBoxController(true);
-                }
-
             });
         }
 
@@ -769,6 +834,11 @@ namespace GHelper.Ally
             if (v > 1f) v = 1f;
             if (v < -1f) v = -1f;
             return v <= -1f ? short.MinValue : (short)(v * 32767f);
+        }
+
+        public void SetControllerMode(ControllerMode mode)
+        {
+            SetMode(mode);
         }
 
         private void SetMode(ControllerMode mode, bool init = false)

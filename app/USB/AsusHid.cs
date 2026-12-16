@@ -37,6 +37,11 @@ public static class AsusHid
         auraScratch = null;
     }
 
+    public static void ResetAuraStream()
+    {
+        lock (hidLock) DisposeAuraStream();
+    }
+
     public static IEnumerable<HidDevice>? FindDevices(byte reportId, int[]? pids = null)
     {
         IEnumerable<HidDevice> deviceList;
@@ -124,27 +129,49 @@ public static class AsusHid
         return null;
     }
 
-    public static void WriteInput(byte[] data, string? log = "USB")
+    public static bool WriteInputBatch(IEnumerable<(byte[] data, string? log)> packets)
     {
         lock (hidLock)
-        foreach (var device in FindDevices(INPUT_ID))
         {
-            try
+            var devices = FindDevices(INPUT_ID)?.ToList();
+            if (devices is null || devices.Count == 0) return false;
+
+            foreach (var device in devices)
             {
-                using (var stream = device.Open())
+                try
                 {
-                    var payload = new byte[device.GetMaxFeatureReportLength()];
-                    Array.Copy(data, payload, data.Length);
-                    stream.SetFeature(payload);
-                    if (log is not null) Logger.WriteLine($"{log} {device.ProductID.ToString("X")}|{device.GetMaxFeatureReportLength()}: {BitConverter.ToString(data)}");
+                    using var stream = device.Open();
+                    int reportLen = device.GetMaxFeatureReportLength();
+                    var payload = new byte[reportLen];
+
+                    foreach (var (data, log) in packets)
+                    {
+                        try
+                        {
+                            Array.Clear(payload, 0, reportLen);
+                            Array.Copy(data, payload, Math.Min(data.Length, reportLen));
+                            stream.SetFeature(payload);
+                            if (log is not null) Logger.WriteLine($"{log} {device.ProductID.ToString("X")}|{reportLen}: {BitConverter.ToString(data)}");
+                        }
+                        catch (Exception ex)
+                        {
+                            Logger.WriteLine($"Error setting feature {reportLen} {device.DevicePath}: {BitConverter.ToString(data)} {ex.Message}");
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Logger.WriteLine($"Error opening HID input device {device.DevicePath}: {ex.Message}");
                 }
             }
-            catch (Exception ex)
-            {
-                Logger.WriteLine($"Error setting feature {device.GetMaxFeatureReportLength()} {device.DevicePath}: {BitConverter.ToString(data)} {ex.Message}");
 
-            }
+            return true;
         }
+    }
+
+    public static void WriteInput(byte[] data, string? log = "USB")
+    {
+        WriteInputBatch([(data, log)]);
     }
 
     public static void InitInput(string? log = "Input Init")
@@ -186,29 +213,36 @@ public static class AsusHid
 
     public static void SetFeatureAura(byte[] data, bool retry = true)
     {
-        EnsureAuraStream();
-        if (auraStream == null)
+        int maxAttempts = retry ? 2 : 1;
+        lock (hidLock)
         {
-            Logger.WriteLine("Aura stream not found");
-            return;
-        }
-
-        try
-        {
-            byte[] payload = data;
-            if (auraScratch != null && data.Length < auraFeatLen)
+            for (int attempt = 0; attempt < maxAttempts; attempt++)
             {
-                Array.Clear(auraScratch, 0, auraFeatLen);
-                Array.Copy(data, auraScratch, data.Length);
-                payload = auraScratch;
+                EnsureAuraStream();
+                if (auraStream == null)
+                {
+                    Logger.WriteLine("Aura stream not found");
+                    return;
+                }
+
+                try
+                {
+                    byte[] payload = data;
+                    if (auraScratch != null && data.Length < auraFeatLen)
+                    {
+                        Array.Clear(auraScratch, 0, auraFeatLen);
+                        Array.Copy(data, auraScratch, data.Length);
+                        payload = auraScratch;
+                    }
+                    auraStream.SetFeature(payload);
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    Logger.WriteLine($"Error setting feature on HID device: {ex.Message} {BitConverter.ToString(data, 0, Math.Min(16, data.Length))}");
+                    DisposeAuraStream();
+                }
             }
-            lock (hidLock) auraStream.SetFeature(payload);
-        }
-        catch (Exception ex)
-        {
-            Logger.WriteLine($"Error setting feature on HID device: {ex.Message} {BitConverter.ToString(data, 0, Math.Min(16, data.Length))}");
-            DisposeAuraStream();
-            if (retry) SetFeatureAura(data, false);
         }
     }
 

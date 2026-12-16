@@ -173,7 +173,11 @@ namespace GHelper.Mode
 
             if (!overlays.Contains(scheme)) return;
 
-            Guid guidScheme = new Guid(scheme);
+            if (!Guid.TryParse(scheme, out Guid guidScheme))
+            {
+                Logger.WriteLine($"Invalid power mode GUID: {scheme}");
+                return;
+            }
 
             uint status = PowerGetEffectiveOverlayScheme(out Guid activeScheme);
 
@@ -200,7 +204,13 @@ namespace GHelper.Mode
             var activeScheme = GetActiveScheme().ToString();
             if (activeScheme == scheme) return;
 
-            uint status = PowerSetActiveScheme(IntPtr.Zero, new Guid(scheme));
+            if (!Guid.TryParse(scheme, out Guid planGuid))
+            {
+                Logger.WriteLine($"Invalid power plan GUID: {scheme}");
+                return;
+            }
+
+            uint status = PowerSetActiveScheme(IntPtr.Zero, planGuid);
             Logger.WriteLine($"Power Plan {activeScheme} -> {scheme} :" + (status == 0 ? "OK" : status));
         }
 

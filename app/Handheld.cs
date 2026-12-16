@@ -9,6 +9,9 @@ namespace GHelper
         static string activeBinding = "";
         static RButton? activeButton;
 
+        string bindingScope = "";
+        readonly List<(string key, RButton button)> bindingButtons = new();
+
         public Handheld()
         {
             InitializeComponent();
@@ -79,7 +82,7 @@ namespace GHelper
             ButtonBinding("lb", "Left Bumper", buttonLB);
 
             ButtonBinding("rs", "Right Stick", buttonRS);
-            ButtonBinding("ll", "Left Stick", buttonLS);
+            ButtonBinding("ls", "Left Stick", buttonLS);
 
             ButtonBinding("vb", "View", buttonView);
             ButtonBinding("mb", "Menu", buttonMenu);
@@ -90,17 +93,20 @@ namespace GHelper
             ComboTurbo(comboTurboPrimary);
             ComboTurbo(comboTurboSecondary);
 
+            ComboScope(comboScope);
+
             checkController.Checked = AppConfig.Is("controller_disabled");
             checkController.CheckedChanged += CheckController_CheckedChanged;
 
             checkVibra.Visible = AppConfig.IsXboxAlly();
             checkVibra.Checked = AppConfig.Is("vibra_enhanced");
             checkVibra.CheckedChanged += CheckVibra_CheckedChanged;
-            if (checkVibra.Visible)
-            {
-                panelVibra.MaximumSize = new Size(0, panelVibra.Height + checkVibra.Bottom - checkController.Bottom);
-                panelVibra.MinimumSize = panelVibra.MaximumSize;
-            }
+
+            checkXbox.Checked = AppConfig.Is("xbox_experience");
+            checkXbox.CheckedChanged += CheckXbox_CheckedChanged;
+
+            panelVibra.MaximumSize = new Size(0, panelVibra.Height + checkXbox.Bottom - checkController.Bottom);
+            panelVibra.MinimumSize = panelVibra.MaximumSize;
 
         }
 
@@ -114,6 +120,12 @@ namespace GHelper
         {
             AppConfig.Set("vibra_enhanced", checkVibra.Checked ? 1 : 0);
             AllyControl.SetVibrationMode();
+        }
+
+        private void CheckXbox_CheckedChanged(object? sender, EventArgs e)
+        {
+            AppConfig.Set("xbox_experience", checkXbox.Checked ? 1 : 0);
+            AllyControl.SetXboxExperience();
         }
 
         private static object[] BuildBindingComboItems()
@@ -186,6 +198,49 @@ namespace GHelper
             combo.SelectedValueChanged += TurboSelectedValueChanged;
         }
 
+        private void ComboScope(RComboBox combo)
+        {
+            combo.DropDownStyle = ComboBoxStyle.DropDownList;
+            combo.DisplayMember = "Value";
+            combo.ValueMember = "Key";
+            combo.Items.Add(new KeyValuePair<string, string>("", "All Modes"));
+            combo.Items.Add(new KeyValuePair<string, string>("_gamepad", "Gamepad"));
+            combo.Items.Add(new KeyValuePair<string, string>("_mouse", "Mouse"));
+            combo.SelectedIndex = 0;
+            combo.SelectedValueChanged += ScopeSelectedValueChanged;
+        }
+
+        private void ScopeSelectedValueChanged(object? sender, EventArgs e)
+        {
+            if (comboScope.SelectedItem is KeyValuePair<string, string> kv)
+                bindingScope = kv.Key;
+            if (activeBinding != "") LoadBindingValues();
+        }
+
+        private string EffectiveBinding(string prefix, bool secondary = false)
+        {
+            string value = AppConfig.GetString(prefix + activeBinding + bindingScope, "");
+            if (value == "" && bindingScope != "") value = AppConfig.GetString(prefix + activeBinding, "");
+            if (value == "") value = AllyControl.DefaultBinding(activeBinding, bindingScope, secondary) ?? "";
+            return value;
+        }
+
+        private int EffectiveTurbo(string prefix)
+        {
+            int ms = AppConfig.Get(prefix + activeBinding + bindingScope, -1);
+            if (ms < 0 && bindingScope != "") ms = AppConfig.Get(prefix + activeBinding, -1);
+            return Math.Max(ms, 0);
+        }
+
+        private void LoadBindingValues()
+        {
+            SetComboValue(comboPrimary, EffectiveBinding("bind_"));
+            SetComboValue(comboSecondary, EffectiveBinding("bind2_", true));
+
+            SetTurboValue(comboTurboPrimary, EffectiveTurbo("turbo_"));
+            SetTurboValue(comboTurboSecondary, EffectiveTurbo("turbo2_"));
+        }
+
         private bool _updatingBindings;
 
         private void Binding_SelectedValueChanged(object? sender, EventArgs e)
@@ -203,22 +258,22 @@ namespace GHelper
 
             if (combo.SelectedItem is not BindingItem item) return;
 
-            string binding = "bind" + (combo.Name == "comboPrimary" ? "" : "2") + "_" + activeBinding;
+            string binding = "bind" + (combo.Name == "comboPrimary" ? "" : "2") + "_" + activeBinding + bindingScope;
 
             if (item.Code != "") AppConfig.Set(binding, item.Code);
             else AppConfig.Remove(binding);
 
-            VisualiseButton(activeButton, activeBinding);
+            if (activeButton is not null) VisualiseButton(activeButton, activeBinding);
 
             AllyControl.ApplyMode();
         }
 
         private void TurboSelectedValueChanged(object? sender, EventArgs e)
         {
-            if (sender is null) return;
+            if (_updatingBindings || sender is null) return;
             RComboBox combo = (RComboBox)sender;
             int ms = ((KeyValuePair<int, string>)combo.SelectedItem).Key;
-            string key = (combo.Name == "comboTurboPrimary" ? "turbo_" : "turbo2_") + activeBinding;
+            string key = (combo.Name == "comboTurboPrimary" ? "turbo_" : "turbo2_") + activeBinding + bindingScope;
             if (ms > 0) AppConfig.Set(key, ms);
             else AppConfig.Remove(key);
             AllyControl.ApplyMode();
@@ -240,22 +295,32 @@ namespace GHelper
 
         private void SetTurboValue(RComboBox combo, int ms)
         {
+            _updatingBindings = true;
             foreach (var item in combo.Items)
                 if (((KeyValuePair<int, string>)item).Key == ms)
-                { combo.SelectedItem = item; return; }
+                {
+                    combo.SelectedItem = item;
+                    _updatingBindings = false;
+                    return;
+                }
             combo.SelectedIndex = 0;
+            _updatingBindings = false;
         }
 
         private void VisualiseButton(RButton button, string binding)
         {
             if (button == null) return;
 
-            string primary = AppConfig.GetString("bind_" + binding, "");
-            string secondary = AppConfig.GetString("bind2_" + binding, "");
+            bool universal = AppConfig.GetString("bind_" + binding, "") != "" || AppConfig.GetString("bind2_" + binding, "") != "";
 
-            if (primary != "" || secondary != "")
+            bool perMode = false;
+            foreach (string scope in new[] { "_gamepad", "_mouse" })
+                if (AppConfig.GetString("bind_" + binding + scope, "") != "" || AppConfig.GetString("bind2_" + binding + scope, "") != "")
+                    perMode = true;
+
+            if (universal || perMode)
             {
-                button.BorderColor = colorStandard;
+                button.BorderColor = perMode ? colorCustom : colorStandard;
                 button.Activated = true;
             }
             else
@@ -267,10 +332,11 @@ namespace GHelper
         private void ButtonBinding(string binding, string label, RButton button)
         {
             button.Click += (sender, EventArgs) => { buttonBinding_Click(sender, EventArgs, binding, label); };
+            bindingButtons.Add((binding, button));
             VisualiseButton(button, binding);
         }
 
-        void buttonBinding_Click(object sender, EventArgs e, string binding, string label)
+        void buttonBinding_Click(object? sender, EventArgs e, string binding, string label)
         {
 
             if (sender is null) return;
@@ -283,11 +349,7 @@ namespace GHelper
 
             labelBinding.Text = Properties.Strings.Binding + ": " + label;
 
-            SetComboValue(comboPrimary, AppConfig.GetString("bind_" + binding, ""));
-            SetComboValue(comboSecondary, AppConfig.GetString("bind2_" + binding, ""));
-
-            SetTurboValue(comboTurboPrimary, AppConfig.Get("turbo_" + binding, 0));
-            SetTurboValue(comboTurboSecondary, AppConfig.Get("turbo2_" + binding, 0));
+            LoadBindingValues();
         }
 
 
@@ -299,6 +361,15 @@ namespace GHelper
 
         private void ButtonReset_Click(object? sender, EventArgs e)
         {
+            foreach (var (key, _) in bindingButtons)
+                foreach (string prefix in new[] { "bind_", "bind2_", "turbo_", "turbo2_" })
+                    foreach (string scope in new[] { "", "_gamepad", "_mouse" })
+                        AppConfig.Remove(prefix + key + scope);
+
+            foreach (var (key, button) in bindingButtons) VisualiseButton(button, key);
+            if (activeBinding != "") LoadBindingValues();
+
+            AllyControl.ApplyMode();
             trackLSMin.Value = 0;
             trackLSMax.Value = 100;
             trackRSMin.Value = 0;

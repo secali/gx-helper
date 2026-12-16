@@ -24,6 +24,16 @@ public static class AppConfig
     private static readonly Regex KeyValueRegex = new(
         @"""((?:\\.|[^""\\])*)""\s*:\s*(""(?:\\.|[^""\\])*""|-?\d+(?:\.\d+)?|true|false|null)");
 
+    public static string GetConfigDirectory()
+    {
+        return Path.GetDirectoryName(configFile) ?? Application.StartupPath;
+    }
+
+    public static Dictionary<string, object> GetSnapshot()
+    {
+        lock (configLock) return new Dictionary<string, object>(config);
+    }
+
     static AppConfig()
     {
         string configName = "config.json";
@@ -801,7 +811,7 @@ public static class AppConfig
     // 2024 Models support Dynamic Lighting
     public static bool IsDynamicLighting()
     {
-        return IsSlash() || IsIntelHX() || IsTUF() || IsZ13();
+        return IsSlash() || IsIntelHX() || IsTUF() || IsZ13() || IsXboxAlly();
     }
 
     public static bool IsDynamicLightingOnly()

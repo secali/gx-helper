@@ -76,12 +76,31 @@ namespace GHelper
 
             _ = Task.Run(() =>
             {
-                var serial = controller.GetSerialNumber();
-                if (!IsDisposed) Invoke(() => textSerial.Text = serial);
+                try
+                {
+                    var serial = controller.GetSerialNumber();
+                    SafeInvoke(() => textSerial.Text = serial, token);
+                }
+                catch (OperationCanceledException) { }
+                catch (Exception ex) { Logger.WriteLine(ex.ToString()); }
             }, token);
 
             textSerial.BackColor = panelBios.BackColor;
             textSerial.ForeColor = panelBios.ForeColor;
+        }
+
+        private void SafeInvoke(Action action, CancellationToken token)
+        {
+            if (token.IsCancellationRequested || IsDisposed || !IsHandleCreated) return;
+            try
+            {
+                Invoke(() =>
+                {
+                    if (!token.IsCancellationRequested && !IsDisposed) action();
+                });
+            }
+            catch (ObjectDisposedException) { }
+            catch (InvalidOperationException) { }
         }
 
         private void LoadTable(string url, int type, TableLayoutPanel table, CancellationToken token)
@@ -91,13 +110,12 @@ namespace GHelper
                 try
                 {
                     var updates = await controller.FetchUpdates(url, token);
-                    if (IsDisposed) return;
-                    Invoke(() => RenderTable(updates, table));
+                    SafeInvoke(() => RenderTable(updates, table), token);
                     try { controller.ResolveStatus(updates, type, bios, token); }
                     catch (OperationCanceledException) { return; }
                     catch (Exception ex) { Logger.WriteLine(ex.ToString()); return; }
 
-                    if (!token.IsCancellationRequested && !IsDisposed) Invoke(() => ApplyStatus(updates, table));
+                    SafeInvoke(() => ApplyStatus(updates, table), token);
                 }
                 catch (OperationCanceledException) { }
                 catch (Exception ex) { Logger.WriteLine(ex.ToString()); }

@@ -67,6 +67,7 @@ namespace GHelper
             labelTurbo = new Label();
             comboTurboPrimary = new GHelper.UI.RComboBox();
             comboTurboSecondary = new GHelper.UI.RComboBox();
+            comboScope = new GHelper.UI.RComboBox();
             buttonView = new GHelper.UI.RButton();
             buttonLS = new GHelper.UI.RButton();
             buttonLT = new GHelper.UI.RButton();
@@ -89,6 +90,7 @@ namespace GHelper
             panelVibra = new Panel();
             checkController = new GHelper.UI.RCheckBox();
             checkVibra = new GHelper.UI.RCheckBox();
+            checkXbox = new GHelper.UI.RCheckBox();
             pictureBox5 = new PictureBox();
             labelVibra = new Label();
             labelVibraTitle = new Label();
@@ -492,6 +494,7 @@ namespace GHelper
             // panelBindings
             // 
             panelBindings.Controls.Add(panelBinding);
+            panelBindings.Controls.Add(comboScope);
             panelBindings.Controls.Add(buttonView);
             panelBindings.Controls.Add(buttonLS);
             panelBindings.Controls.Add(buttonLT);
@@ -624,6 +627,19 @@ namespace GHelper
             comboTurboSecondary.Name = "comboTurboSecondary";
             comboTurboSecondary.Size = new Size(127, 40);
             comboTurboSecondary.TabIndex = 37;
+            //
+            // comboScope
+            //
+            comboScope.BorderColor = Color.White;
+            comboScope.ButtonColor = Color.FromArgb(255, 255, 255);
+            comboScope.FlatStyle = FlatStyle.Flat;
+            comboScope.Font = new Font("Segoe UI", 9F);
+            comboScope.FormattingEnabled = true;
+            comboScope.Location = new Point(590, 33);
+            comboScope.Margin = new Padding(4, 11, 4, 8);
+            comboScope.Name = "comboScope";
+            comboScope.Size = new Size(200, 40);
+            comboScope.TabIndex = 38;
             // 
             // buttonView
             // 
@@ -999,6 +1015,7 @@ namespace GHelper
             // 
             panelVibra.AutoSize = true;
             panelVibra.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            panelVibra.Controls.Add(checkXbox);
             panelVibra.Controls.Add(checkVibra);
             panelVibra.Controls.Add(checkController);
             panelVibra.Controls.Add(buttonReset);
@@ -1032,7 +1049,7 @@ namespace GHelper
             // 
             checkVibra.AutoSize = true;
             checkVibra.BackColor = SystemColors.ControlLight;
-            checkVibra.Location = new Point(13, 130);
+            checkVibra.Location = new Point(282, 130);
             checkVibra.Margin = new Padding(0);
             checkVibra.Name = "checkVibra";
             checkVibra.Padding = new Padding(16, 6, 16, 6);
@@ -1041,6 +1058,19 @@ namespace GHelper
             checkVibra.Text = "Enhanced Vibration";
             checkVibra.UseVisualStyleBackColor = false;
             checkVibra.Visible = false;
+            // 
+            // checkXbox
+            // 
+            checkXbox.AutoSize = true;
+            checkXbox.BackColor = SystemColors.ControlLight;
+            checkXbox.Location = new Point(13, 130);
+            checkXbox.Margin = new Padding(0);
+            checkXbox.Name = "checkXbox";
+            checkXbox.Padding = new Padding(16, 6, 16, 6);
+            checkXbox.Size = new Size(240, 48);
+            checkXbox.TabIndex = 58;
+            checkXbox.Text = "Xbox Experience";
+            checkXbox.UseVisualStyleBackColor = false;
             // 
             // pictureBox5
             // 
@@ -1205,8 +1235,10 @@ namespace GHelper
         private RTrackBar trackVibra;
         private UI.RCheckBox checkController;
         private UI.RCheckBox checkVibra;
+        private UI.RCheckBox checkXbox;
         private Label labelTurbo;
         private UI.RComboBox comboTurboPrimary;
         private UI.RComboBox comboTurboSecondary;
+        private UI.RComboBox comboScope;
     }
 }

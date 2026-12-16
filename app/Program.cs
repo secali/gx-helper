@@ -222,6 +222,9 @@ namespace GHelper
             if (AppConfig.IsOverlay())
                 hardwareOverlay?.StartOverlay();
 
+            TuningConfig.Init();
+            LocalApiServer.Start();
+
             Application.ApplicationExit += OnExit;
             Application.Run();
         }
@@ -474,6 +477,9 @@ namespace GHelper
 
         static void OnExit(object sender, EventArgs e)
         {
+            LocalApiServer.Stop();
+            TuningConfig.Stop();
+
             if (trayIcon is not null)
             {
                 trayIcon.Visible = false;
