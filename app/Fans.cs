@@ -30,6 +30,12 @@ namespace GHelper
         private bool _loadingCpuMax;
         private ToolTip? _cpuMaxTip;
 
+        private Panel? _panelGameProfiles;
+        private Label? _labelGameProfilesStatus;
+        private ListBox? _listGameProfiles;
+        private RButton? _btnGameAdd, _btnGameEdit, _btnGameDel;
+        private readonly List<string> _gameProfileKeys = new();
+
         static readonly Font _axisFont = new Font("Arial", 7F);
 
         const int tempMin = 20;
@@ -87,7 +93,20 @@ namespace GHelper
             buttonReadLimits.Text = Properties.Strings.ReadLimits;
             buttonDownload.Text = Properties.Strings.InstallPawnIODriver;
 
+            panelSliders.AutoScroll = true;
+            InitGameProfilesUi();
+
             InitTheme(true);
+
+            if (_listGameProfiles is not null)
+            {
+                _listGameProfiles.BackColor = comboBoost.BackColor;
+                _listGameProfiles.ForeColor = ForeColor;
+            }
+            if (_labelGameProfilesStatus is not null)
+            {
+                _labelGameProfilesStatus.ForeColor = colorGray;
+            }
 
             labelTip.Visible = false;
             labelTip.BackColor = Color.Transparent;
@@ -1033,6 +1052,246 @@ namespace GHelper
             _cpuMaxTip.SetToolTip(labelCpuMax, tip);
             _cpuMaxTip.SetToolTip(comboCpuMaxFreq, tip);
             FormClosed += (_, _) => _cpuMaxTip?.Dispose();
+        }
+
+        private void InitGameProfilesUi()
+        {
+            float scale = DeviceDpi / 96f;
+
+            _panelGameProfiles = new Panel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Padding = new Padding(15, 10, 15, 15)
+            };
+
+            var layout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                RowCount = 3
+            };
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+
+            var header = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                Margin = new Padding(0, 0, 0, (int)(6 * scale))
+            };
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+
+            var lblTitle = new Label
+            {
+                AutoSize = true,
+                Text = "Perfiles por juego",
+                Font = new Font(labelBoost.Font, FontStyle.Bold),
+                Anchor = AnchorStyles.Left | AnchorStyles.Top,
+                Margin = new Padding(0)
+            };
+
+            _labelGameProfilesStatus = new Label
+            {
+                AutoSize = true,
+                TextAlign = ContentAlignment.MiddleRight,
+                Anchor = AnchorStyles.Right | AnchorStyles.Top,
+                Font = new Font(labelBoost.Font.FontFamily, Math.Max(8F, labelBoost.Font.Size - 1F)),
+                Margin = new Padding(8, 2, 0, 0)
+            };
+
+            header.Controls.Add(lblTitle, 0, 0);
+            header.Controls.Add(_labelGameProfilesStatus, 1, 0);
+
+            _listGameProfiles = new ListBox
+            {
+                Dock = DockStyle.Fill,
+                Height = (int)(105 * scale),
+                IntegralHeight = false,
+                BorderStyle = BorderStyle.FixedSingle,
+                Font = new Font(labelBoost.Font.FontFamily, Math.Max(8.5F, labelBoost.Font.Size - 0.5F)),
+                Margin = new Padding(0, 0, 0, (int)(8 * scale))
+            };
+            _listGameProfiles.SelectedIndexChanged += (_, _) => UpdateGameProfileButtons();
+            _listGameProfiles.DoubleClick += (_, _) => EditSelectedGameProfile();
+
+            var btnRow = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                Height = (int)(32 * scale),
+                ColumnCount = 3,
+                Margin = new Padding(0)
+            };
+            btnRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33F));
+            btnRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33F));
+            btnRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.34F));
+
+            _btnGameAdd = new RButton
+            {
+                Text = "+ Añadir",
+                Secondary = true,
+                BorderRadius = 4,
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0, 0, (int)(4 * scale), 0)
+            };
+            _btnGameEdit = new RButton
+            {
+                Text = "Editar",
+                Secondary = true,
+                BorderRadius = 4,
+                Dock = DockStyle.Fill,
+                Margin = new Padding((int)(2 * scale), 0, (int)(2 * scale), 0)
+            };
+            _btnGameDel = new RButton
+            {
+                Text = "Eliminar",
+                Secondary = true,
+                BorderRadius = 4,
+                Dock = DockStyle.Fill,
+                Margin = new Padding((int)(4 * scale), 0, 0, 0)
+            };
+
+            _btnGameAdd.Click += (_, _) => AddGameProfile();
+            _btnGameEdit.Click += (_, _) => EditSelectedGameProfile();
+            _btnGameDel.Click += (_, _) => DeleteSelectedGameProfile();
+
+            btnRow.Controls.Add(_btnGameAdd, 0, 0);
+            btnRow.Controls.Add(_btnGameEdit, 1, 0);
+            btnRow.Controls.Add(_btnGameDel, 2, 0);
+
+            layout.Controls.Add(header, 0, 0);
+            layout.Controls.Add(_listGameProfiles, 0, 1);
+            layout.Controls.Add(btnRow, 0, 2);
+
+            _panelGameProfiles.Controls.Add(layout);
+            panelAdvanced.Controls.Add(_panelGameProfiles);
+            _panelGameProfiles.BringToFront();
+
+            TuningConfig.OnChanged += OnTuningConfigChanged;
+            FormClosed += (_, _) => TuningConfig.OnChanged -= OnTuningConfigChanged;
+
+            RefreshGameProfilesList();
+        }
+
+        private void OnTuningConfigChanged()
+        {
+            if (IsDisposed || !IsHandleCreated) return;
+            try { BeginInvoke(RefreshGameProfilesList); } catch { }
+        }
+
+        private void UpdateGameProfileButtons()
+        {
+            if (_listGameProfiles is null || _btnGameEdit is null || _btnGameDel is null) return;
+            bool valid = _listGameProfiles.SelectedIndex >= 0 && _listGameProfiles.SelectedIndex < _gameProfileKeys.Count;
+            _btnGameEdit.Enabled = valid;
+            _btnGameDel.Enabled = valid;
+        }
+
+        private void RefreshGameProfilesList()
+        {
+            if (_listGameProfiles is null || _labelGameProfilesStatus is null) return;
+
+            string? selectedKey = _listGameProfiles.SelectedIndex >= 0 && _listGameProfiles.SelectedIndex < _gameProfileKeys.Count
+                ? _gameProfileKeys[_listGameProfiles.SelectedIndex]
+                : null;
+
+            var cfg = TuningConfig.Current;
+            var entries = cfg.GameProfiles
+                .OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            _gameProfileKeys.Clear();
+            _listGameProfiles.BeginUpdate();
+            _listGameProfiles.Items.Clear();
+
+            string active = PowerOptimizer.ActiveGameProfile;
+
+            if (entries.Count == 0)
+            {
+                _listGameProfiles.Items.Add("(Sin perfiles guardados)");
+            }
+            else
+            {
+                foreach (var kv in entries)
+                {
+                    _gameProfileKeys.Add(kv.Key);
+                    bool isActive = !string.IsNullOrEmpty(active) && string.Equals(active, kv.Key, StringComparison.OrdinalIgnoreCase);
+                    var p = kv.Value;
+                    var parts = new List<string>();
+                    if (p.TdpTotal.HasValue) parts.Add($"{p.TdpTotal.Value}W");
+                    if (p.FpsLimit.HasValue) parts.Add(p.FpsLimit.Value == 0 ? "FPS OFF" : $"{p.FpsLimit.Value} FPS");
+                    if (p.CpuMaxMhz.HasValue) parts.Add(p.CpuMaxMhz.Value == 0 ? "CPU Auto" : $"{p.CpuMaxMhz.Value} MHz");
+                    if (p.CpuBoost.HasValue) parts.Add($"Boost {p.CpuBoost.Value}");
+                    if (!string.IsNullOrWhiteSpace(p.ControllerMode)) parts.Add(p.ControllerMode);
+
+                    string summary = parts.Count > 0 ? string.Join(" · ", parts) : "Sin ajustes";
+                    _listGameProfiles.Items.Add($"{(isActive ? "● " : "")}{kv.Key}  —  {summary}");
+                }
+            }
+
+            if (selectedKey is not null)
+            {
+                int idx = _gameProfileKeys.FindIndex(k => string.Equals(k, selectedKey, StringComparison.OrdinalIgnoreCase));
+                if (idx >= 0) _listGameProfiles.SelectedIndex = idx;
+            }
+
+            _listGameProfiles.EndUpdate();
+
+            string status = $"{entries.Count} configurados";
+            if (!cfg.Optimizer.GameProfilesEnabled)
+                status += " · Desactivado en Tuning";
+            else if (!string.IsNullOrEmpty(active))
+                status += $" · Activo: {active}";
+            _labelGameProfilesStatus.Text = status;
+
+            UpdateGameProfileButtons();
+        }
+
+        private void AddGameProfile()
+        {
+            using var dlg = new GameProfileDialog();
+            if (dlg.ShowDialog(this) != DialogResult.OK) return;
+
+            var cfg = TuningConfig.Current;
+            cfg.GameProfiles[dlg.ProcessName] = dlg.Profile;
+            TuningConfig.Save(cfg);
+        }
+
+        private void EditSelectedGameProfile()
+        {
+            if (_listGameProfiles is null) return;
+            int idx = _listGameProfiles.SelectedIndex;
+            if (idx < 0 || idx >= _gameProfileKeys.Count) return;
+
+            string oldKey = _gameProfileKeys[idx];
+            var cfg = TuningConfig.Current;
+            cfg.GameProfiles.TryGetValue(oldKey, out var existing);
+
+            using var dlg = new GameProfileDialog(oldKey, existing);
+            if (dlg.ShowDialog(this) != DialogResult.OK) return;
+
+            if (!string.Equals(oldKey, dlg.ProcessName, StringComparison.OrdinalIgnoreCase))
+                cfg.GameProfiles.Remove(oldKey);
+
+            cfg.GameProfiles[dlg.ProcessName] = dlg.Profile;
+            TuningConfig.Save(cfg);
+        }
+
+        private void DeleteSelectedGameProfile()
+        {
+            if (_listGameProfiles is null) return;
+            int idx = _listGameProfiles.SelectedIndex;
+            if (idx < 0 || idx >= _gameProfileKeys.Count) return;
+
+            string key = _gameProfileKeys[idx];
+            var cfg = TuningConfig.Current;
+            if (cfg.GameProfiles.Remove(key))
+                TuningConfig.Save(cfg);
         }
 
         public void InitPowerPlan()
