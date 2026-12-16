@@ -211,15 +211,23 @@ namespace GHelper.Helpers
 
         private static object BuildStatus(bool refresh = false)
         {
+            int? cpuFanRpm = HardwareControl.cpuFanRPM;
+            int? gpuFanRpm = HardwareControl.gpuFanRPM;
+            int vramMb = -1;
+
             if (refresh)
             {
                 try
                 {
                     HardwareControl.ReadSensors(false);
                     HardwareControl.RefreshBatteryHealth();
+                    cpuFanRpm = Program.acpi.GetFan(AsusFan.CPU) * 100;
+                    gpuFanRpm = Program.acpi.GetFan(AsusFan.GPU) * 100;
                 }
                 catch { }
             }
+
+            try { vramMb = Program.acpi.GetVramMem(); } catch { }
 
             var (bios, model) = AppConfig.GetBiosAndModel();
             return new
@@ -231,10 +239,20 @@ namespace GHelper.Helpers
                 charge_limit = AppConfig.Get("charge_limit"),
                 battery_capacity = HardwareControl.batteryCapacity,
                 battery_health = HardwareControl.batteryHealth,
+                battery_rate = HardwareControl.batteryRate,
                 cpu_temp = HardwareControl.cpuTemp,
                 gpu_temp = HardwareControl.gpuTemp,
-                cpu_fan_rpm = HardwareControl.cpuFanRPM,
-                gpu_fan_rpm = HardwareControl.gpuFanRPM,
+                cpu_power = HardwareControl.cpuPower,
+                gpu_power = HardwareControl.gpuPower,
+                cpu_fan_rpm = cpuFanRpm,
+                gpu_fan_rpm = gpuFanRpm,
+                tdp_total = AppConfig.GetMode("limit_total"),
+                tdp_slow = AppConfig.GetMode("limit_slow"),
+                tdp_fast = AppConfig.GetMode("limit_fast"),
+                cpu_temp_limit = AppConfig.GetMode("cpu_temp"),
+                fps_limit = AutoTDPControl.CurrentFPSLimit,
+                auto_tdp = AutoTDPControl.IsActive,
+                vram_mb = vramMb,
                 controller_mode = AllyControl.CurrentMode.ToString(),
                 controller_applied_mode = AllyControl.AppliedMode.ToString(),
                 fps = AllyControl.LastFps,
@@ -243,6 +261,7 @@ namespace GHelper.Helpers
                 aura_mode = Aura.Mode.ToString(),
                 brightness = InputDispatcher.GetBacklight(),
                 xbox_experience = AppConfig.Is("xbox_experience"),
+                overlay = AppConfig.IsOverlay(),
                 tuning_path = TuningConfig.FilePath,
                 api_port = _activePort
             };
@@ -355,6 +374,50 @@ namespace GHelper.Helpers
                     int limit = Math.Clamp(valEl.GetInt32(), 40, 100);
                     RunOnUi(() => BatteryControl.SetBatteryChargeLimit(limit));
                     return (200, new { ok = true, action, limit });
+                }
+                case "set_tdp":
+                {
+                    int defVal = valEl.ValueKind == JsonValueKind.Number ? valEl.GetInt32() : 25;
+                    int total = Math.Clamp(root.TryGetProperty("total", out var totEl) ? totEl.GetInt32() : defVal, AsusACPI.MinTotal, AsusACPI.MaxTotal);
+                    int slow = Math.Clamp(root.TryGetProperty("slow", out var slowEl) ? slowEl.GetInt32() : total, AsusACPI.MinTotal, AsusACPI.MaxTotal);
+                    int fast = Math.Clamp(root.TryGetProperty("fast", out var fastEl) ? fastEl.GetInt32() : slow, AsusACPI.MinTotal, AsusACPI.MaxTotal);
+
+                    AppConfig.SetMode("limit_total", total);
+                    AppConfig.SetMode("limit_slow", slow);
+                    AppConfig.SetMode("limit_fast", fast);
+                    AppConfig.SetMode("auto_apply_power", 1);
+                    RunOnUi(() => Program.modeControl.SetPower());
+                    return (200, new { ok = true, action, total, slow, fast });
+                }
+                case "set_fps_limit":
+                {
+                    int limit = valEl.ValueKind == JsonValueKind.Number ? valEl.GetInt32() : -1;
+                    int result = 0;
+                    RunOnUi(() => result = Program.settingsForm.autoTDPControl.SetFPSLimit(limit));
+                    return (200, new { ok = result >= 0, action, fps_limit = AutoTDPControl.CurrentFPSLimit, result });
+                }
+                case "set_overlay":
+                {
+                    bool enable = valEl.ValueKind is JsonValueKind.True or JsonValueKind.False
+                        ? valEl.GetBoolean()
+                        : (valEl.ValueKind == JsonValueKind.Number ? valEl.GetInt32() != 0 : !AppConfig.IsOverlay());
+
+                    if (root.TryGetProperty("mode", out var modeEl) && modeEl.ValueKind == JsonValueKind.Number)
+                        AppConfig.Set("overlay_mode", Math.Clamp(modeEl.GetInt32(), 0, 2));
+
+                    AppConfig.Set("overlay", enable ? 1 : 0);
+                    RunOnUi(() =>
+                    {
+                        if (enable) Program.hardwareOverlay?.StartOverlay();
+                        else Program.hardwareOverlay?.StopOverlay();
+                        Program.settingsForm.VisualiseOverlay();
+                    });
+                    return (200, new { ok = true, action, overlay = enable });
+                }
+                case "toggle_autotdp":
+                {
+                    RunOnUi(() => Program.settingsForm.autoTDPControl.ToggleAutoTDP());
+                    return (200, new { ok = true, action, auto_tdp = AutoTDPControl.IsActive });
                 }
                 case "apply_ally_mode":
                     AllyControl.ApplyMode();
@@ -500,10 +563,10 @@ namespace GHelper.Helpers
         [
             new { name = "ghelper_status", description = "Get live ROG Ally / G-Helper hardware, controller mode, FPS, iGPU usage, and Aura status.", inputSchema = new { type = "object", properties = new { refresh = new { type = "boolean" } } } },
             new { name = "ghelper_get_tuning", description = "Get current hot-reloadable ghelper_tuning.json settings.", inputSchema = new { type = "object", properties = new { } } },
-            new { name = "ghelper_set_tuning", description = "Update and persist ghelper_tuning.json settings live without restart.", inputSchema = new { type = "object", properties = new { api = new { type = "object" }, ally_auto = new { type = "object" }, aura = new { type = "object" }, ui = new { type = "object" } } } },
+            new { name = "ghelper_set_tuning", description = "Update and persist ghelper_tuning.json settings live without restart.", inputSchema = new { type = "object", properties = new { api = new { type = "object" }, ally_auto = new { type = "object" }, aura = new { type = "object" }, ui = new { type = "object" }, auto_tdp = new { type = "object" } } } },
             new { name = "ghelper_get_config", description = "Read all G-Helper config.json keys.", inputSchema = new { type = "object", properties = new { } } },
             new { name = "ghelper_set_config", description = "Patch G-Helper config.json keys (set null to remove a key).", inputSchema = new { type = "object", additionalProperties = true } },
-            new { name = "ghelper_action", description = "Execute a live action: set_controller_mode, set_performance_mode, set_brightness, set_aura_mode, set_xbox_experience, set_charge_limit, apply_ally_mode, reload_tuning, test_hid_brightness.", inputSchema = new { type = "object", properties = new { action = new { type = "string" }, value = new { }, transport = new { type = "string" }, level = new { type = "integer" } }, required = new[] { "action" } } },
+            new { name = "ghelper_action", description = "Execute a live action: set_controller_mode, set_performance_mode, set_tdp, set_fps_limit, set_overlay, toggle_autotdp, set_brightness, set_aura_mode, set_xbox_experience, set_charge_limit, apply_ally_mode, reload_tuning, test_hid_brightness.", inputSchema = new { type = "object", properties = new { action = new { type = "string" }, value = new { }, total = new { type = "integer" }, slow = new { type = "integer" }, fast = new { type = "integer" }, mode = new { type = "integer" }, transport = new { type = "string" }, level = new { type = "integer" } }, required = new[] { "action" } } },
             new { name = "ghelper_get_logs", description = "Read recent lines from G-Helper log.txt.", inputSchema = new { type = "object", properties = new { lines = new { type = "integer" } } } }
         ];
 
