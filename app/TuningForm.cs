@@ -13,7 +13,6 @@ namespace GHelper
         private readonly RCheckBox _chkAutoLearning;
         private readonly RButton _btnClearLearning;
         private readonly RCheckBox _chkGameProfiles;
-        private readonly RComboBox _comboCpuMax;
         private readonly Label _lblStatus;
 
         private readonly RCheckBox _chkFseDetection;
@@ -87,12 +86,6 @@ namespace GHelper
 
             _chkGameProfiles = MakeCheck("Perfiles por juego");
             root.Controls.Add(_chkGameProfiles);
-
-            _comboCpuMax = MakeCombo();
-            _comboCpuMax.Items.Add(new KeyValuePair<int, string>(0, "Sin límite (0 MHz)"));
-            foreach (int mhz in new[] { 2400, 2800, 3200, 3600, 4000, 4500 })
-                _comboCpuMax.Items.Add(new KeyValuePair<int, string>(mhz, $"{mhz} MHz"));
-            root.Controls.Add(ComboRow("CPU Max MHz", _comboCpuMax, "Limita la frecuencia máxima de la CPU (Zen 5 y Zen 5c) mediante Windows PROCFREQMAX. Útil en juegos GPU-bound para ceder vatios a la Radeon 890M. 0 = sin límite."));
 
             _lblStatus = new Label
             {
@@ -279,18 +272,6 @@ namespace GHelper
             _chkAutoLearning.Checked = cfg.Optimizer.AutoTdpLearningEnabled;
             _chkGameProfiles.Checked = cfg.Optimizer.GameProfilesEnabled;
 
-            int curMhz = PowerNative.GetCPUMaxFreq();
-            int selectedIdx = 0;
-            for (int i = 0; i < _comboCpuMax.Items.Count; i++)
-            {
-                if (_comboCpuMax.Items[i] is KeyValuePair<int, string> kv && kv.Key == curMhz)
-                {
-                    selectedIdx = i;
-                    break;
-                }
-            }
-            _comboCpuMax.SelectedIndex = selectedIdx;
-
             _chkFseDetection.Checked = cfg.AllyAuto.EnableFseDetection;
             _chkAllyNav.Checked = cfg.Ui.AllyNavEnabled;
             _chkNoActivate.Checked = cfg.Ui.NoActivateWindow;
@@ -330,13 +311,6 @@ namespace GHelper
             {
                 AutoTdpLearning.Clear();
                 RefreshStatus();
-            };
-
-            _comboCpuMax.SelectedIndexChanged += (_, _) =>
-            {
-                if (_loading) return;
-                if (_comboCpuMax.SelectedItem is KeyValuePair<int, string> kv)
-                    PowerNative.SetCPUMaxFreq(kv.Key);
             };
 
             _comboTheme.SelectedIndexChanged += (_, _) =>

@@ -200,6 +200,9 @@ namespace GHelper.Mode
             if (AppConfig.GetMode("auto_boost") != -1)
                     PowerNative.SetCPUBoost(AppConfig.GetMode("auto_boost"));
 
+            int cpuMaxMhz = AppConfig.GetMode("cpu_max_mhz");
+            if (cpuMaxMhz >= 0) PowerNative.SetCPUMaxFreq(cpuMaxMhz);
+
             settings.FansInit();
         }
 

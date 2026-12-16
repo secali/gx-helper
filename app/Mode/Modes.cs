@@ -28,6 +28,7 @@
             { "cpu_uv_cores", "_" },
             { "igpu_uv", "_" },
             { "auto_boost", "int" },
+            { "cpu_max_mhz", "int" },
             { "auto_apply", "int" },
             { "auto_apply_power", "int" },
             { "auto_uv", "_" },

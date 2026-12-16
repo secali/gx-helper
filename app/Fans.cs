@@ -26,6 +26,10 @@ namespace GHelper
         static bool gpuVisible = true;
         static bool fanRpm = true;
 
+        private RComboBox? comboCpuMaxFreq;
+        private bool _loadingCpuMax;
+        private ToolTip? _cpuMaxTip;
+
         static readonly Font _axisFont = new Font("Arial", 7F);
 
         const int tempMin = 20;
@@ -59,6 +63,7 @@ namespace GHelper
 
             labelFans.Text = "BIOS " + Properties.Strings.FanCurves;
             labelBoost.Text = Properties.Strings.CPUBoost;
+            InitCpuMaxFreqUi();
             buttonReset.Text = Properties.Strings.FactoryDefaults;
             checkApplyFans.Text = Properties.Strings.ApplyFanCurve;
 
@@ -953,11 +958,106 @@ namespace GHelper
             });
         }
 
+        private void InitCpuMaxFreqUi()
+        {
+            var panelCpuMaxTitle = new Panel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Dock = DockStyle.Top,
+                Margin = panelBoostTitle.Margin,
+                Size = panelBoostTitle.Size
+            };
+
+            var labelCpuMax = new Label
+            {
+                AutoSize = true,
+                Font = labelBoost.Font,
+                Location = labelBoost.Location,
+                Margin = labelBoost.Margin,
+                Text = "CPU Max MHz"
+            };
+            panelCpuMaxTitle.Controls.Add(labelCpuMax);
+
+            var panelCpuMax = new Panel
+            {
+                Dock = DockStyle.Top,
+                Margin = panelBoost.Margin,
+                Size = panelBoost.Size
+            };
+
+            comboCpuMaxFreq = new RComboBox
+            {
+                Anchor = comboBoost.Anchor,
+                BorderColor = comboBoost.BorderColor,
+                ButtonColor = comboBoost.ButtonColor,
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                FormattingEnabled = true,
+                Location = comboBoost.Location,
+                Margin = comboBoost.Margin,
+                Size = comboBoost.Size,
+                Font = comboBoost.Font
+            };
+            comboCpuMaxFreq.Items.Add(new KeyValuePair<int, string>(0, "Sin límite (0 MHz)"));
+            foreach (int mhz in new[] { 2000, 2400, 2800, 3200, 3600, 4000, 4500, 5000 })
+                comboCpuMaxFreq.Items.Add(new KeyValuePair<int, string>(mhz, $"{mhz} MHz"));
+
+            comboCpuMaxFreq.SelectedIndexChanged += (_, _) =>
+            {
+                if (_loadingCpuMax) return;
+                if (comboCpuMaxFreq.SelectedItem is KeyValuePair<int, string> kv)
+                {
+                    PowerNative.SetCPUMaxFreq(kv.Key);
+                    AppConfig.SetMode("cpu_max_mhz", kv.Key);
+                }
+            };
+
+            panelCpuMax.Controls.Add(comboCpuMaxFreq);
+
+            int idx = panelPower.Controls.IndexOf(panelBoost);
+            if (idx >= 0)
+            {
+                panelPower.Controls.Add(panelCpuMaxTitle);
+                panelPower.Controls.SetChildIndex(panelCpuMaxTitle, idx);
+                panelPower.Controls.Add(panelCpuMax);
+                panelPower.Controls.SetChildIndex(panelCpuMax, idx);
+            }
+            else
+            {
+                panelPower.Controls.Add(panelCpuMaxTitle);
+                panelPower.Controls.Add(panelCpuMax);
+            }
+
+            string tip = "Frecuencia máxima de CPU (Zen 5 / Zen 5c) para este modo de rendimiento. 0 = sin límite (hasta 5000 MHz).";
+            _cpuMaxTip = new ToolTip { InitialDelay = 250, AutoPopDelay = 10000, ShowAlways = true };
+            _cpuMaxTip.SetToolTip(labelCpuMax, tip);
+            _cpuMaxTip.SetToolTip(comboCpuMaxFreq, tip);
+            FormClosed += (_, _) => _cpuMaxTip?.Dispose();
+        }
+
         public void InitPowerPlan()
         {
             int boost = PowerNative.GetCPUBoost();
             if (boost >= 0)
                 comboBoost.SelectedIndex = Math.Min(boost, comboBoost.Items.Count - 1);
+
+            if (comboCpuMaxFreq is not null)
+            {
+                _loadingCpuMax = true;
+                int mhz = AppConfig.GetMode("cpu_max_mhz");
+                if (mhz < 0) mhz = PowerNative.GetCPUMaxFreq();
+                int matchIdx = 0;
+                for (int i = 0; i < comboCpuMaxFreq.Items.Count; i++)
+                {
+                    if (comboCpuMaxFreq.Items[i] is KeyValuePair<int, string> kv && kv.Key == mhz)
+                    {
+                        matchIdx = i;
+                        break;
+                    }
+                }
+                comboCpuMaxFreq.SelectedIndex = matchIdx;
+                _loadingCpuMax = false;
+            }
 
             string powerMode = PowerNative.GetPowerMode();
             bool batterySaver = PowerNative.GetBatterySaverStatus();
