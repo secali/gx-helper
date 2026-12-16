@@ -25,6 +25,13 @@ namespace GHelper
 
         private readonly RCheckBox _chkApiEnabled;
         private readonly RCheckBox _chkMcpEnabled;
+        private readonly ToolTip _toolTip = new()
+        {
+            InitialDelay = 250,
+            AutoPopDelay = 12000,
+            ReshowDelay = 100,
+            ShowAlways = true
+        };
 
         private bool _loading = true;
 
@@ -85,7 +92,7 @@ namespace GHelper
             _comboCpuMax.Items.Add(new KeyValuePair<int, string>(0, "Sin límite (0 MHz)"));
             foreach (int mhz in new[] { 2400, 2800, 3200, 3600, 4000, 4500 })
                 _comboCpuMax.Items.Add(new KeyValuePair<int, string>(mhz, $"{mhz} MHz"));
-            root.Controls.Add(ComboRow("CPU Max MHz", _comboCpuMax));
+            root.Controls.Add(ComboRow("CPU Max MHz", _comboCpuMax, "Limita la frecuencia máxima de la CPU (Zen 5 y Zen 5c) mediante Windows PROCFREQMAX. Útil en juegos GPU-bound para ceder vatios a la Radeon 890M. 0 = sin límite."));
 
             _lblStatus = new Label
             {
@@ -110,12 +117,12 @@ namespace GHelper
             _comboTheme = MakeCombo();
             _comboTheme.Items.Add("violet");
             _comboTheme.Items.Add("stock");
-            root.Controls.Add(ComboRow("Tema UI", _comboTheme));
+            root.Controls.Add(ComboRow("Tema UI", _comboTheme, "Cambia entre el tema oscuro violeta personalizado ('violet') y los colores originales de G-Helper ('stock'). Requiere reabrir ventana o cambiar tema del sistema."));
 
             _comboBrightnessMode = MakeCombo();
             foreach (string m in new[] { "default", "post_apply", "write_5d", "feature_5a", "both_5a_5d" })
                 _comboBrightnessMode.Items.Add(m);
-            root.Controls.Add(ComboRow("Brillo aros (#6367)", _comboBrightnessMode));
+            root.Controls.Add(ComboRow("Brillo aros (#6367)", _comboBrightnessMode, "Selecciona cómo se envía el brillo a los aros RGB en la ROG Xbox Ally X (útil para probar #6367 en modo Arcoíris/Ciclo de color). Se aplica al instante."));
 
             // 4. API & MCP
             root.Controls.Add(SectionLabel("API & MCP"));
@@ -180,7 +187,21 @@ namespace GHelper
             int neededHeight = root.GetPreferredSize(new Size(root.Width, 0)).Height + Padding.Vertical + (int)Math.Round(12 * dpiScale);
             ClientSize = new Size(targetWidth, neededHeight);
 
+            _toolTip.SetToolTip(_chkOvershoot, "Vigila la potencia real de la APU. Si el firmware ASUS ignora tu límite TDP, re-aplica SPL/sPPT/fPPT automáticamente.");
+            _toolTip.SetToolTip(_chkAutoLearning, "Guarda el TDP estable aprendido por cada juego (.exe) para que AutoTDP arranque directamente en su consumo óptimo.");
+            _toolTip.SetToolTip(_btnClearLearning, "Borra todas las muestras de TDP aprendidas por juego en autotdp_learning.json.");
+            _toolTip.SetToolTip(_chkGameProfiles, "Aplica automáticamente el perfil configurado en game_profiles (TDP, FPS, CPU MHz, modo mando) al abrir un juego y restaura tu perfil al salir.");
+            _toolTip.SetToolTip(_lblStatus, "Resumen en vivo: perfil de juego activo, recuperaciones anti-overshoot en esta sesión y número de juegos con TDP aprendido.");
+            _toolTip.SetToolTip(_chkFseDetection, "Mantiene el mando en modo Gamepad automáticamente cuando estás en Xbox Full Screen Experience (XboxPcApp) o Playnite.");
+            _toolTip.SetToolTip(_chkAllyNav, "Permite moverte por los botones de G-Helper con D-Pad/flechas, pulsar con A/Enter y cerrar con B/Esc.");
+            _toolTip.SetToolTip(_chkNoActivate, "Activa WS_EX_NOACTIVATE para abrir G-Helper sin robar el foco ni provocar cambios de escritorio en Xbox FSE.");
+            _toolTip.SetToolTip(_chkApiEnabled, "Activa o desactiva la API HTTP local en 127.0.0.1 para consultar estado y ajustar parámetros sin tocar código.");
+            _toolTip.SetToolTip(_chkMcpEnabled, "Activa o desactiva el endpoint MCP JSON-RPC 2.0 (/mcp) para conectar agentes o herramientas externas.");
+            _toolTip.SetToolTip(btnJson, "Abre ghelper_tuning.json en tu editor para editar umbrales avanzados o añadir game_profiles.");
+            _toolTip.SetToolTip(btnClose, "Cierra esta ventana (los cambios ya se guardan automáticamente).");
+
             WireEvents();
+            FormClosed += (_, _) => _toolTip.Dispose();
             Shown += (_, _) => PositionForm();
         }
 
@@ -211,7 +232,7 @@ namespace GHelper
             Height = 28
         };
 
-        private static TableLayoutPanel ComboRow(string labelText, RComboBox combo)
+        private TableLayoutPanel ComboRow(string labelText, RComboBox combo, string tip)
         {
             var row = new TableLayoutPanel
             {
@@ -232,6 +253,8 @@ namespace GHelper
                 TextAlign = ContentAlignment.MiddleLeft,
                 Margin = new Padding(2, 0, 4, 0)
             };
+            _toolTip.SetToolTip(lbl, tip);
+            _toolTip.SetToolTip(combo, tip);
             row.Controls.Add(lbl, 0, 0);
             row.Controls.Add(combo, 1, 0);
             return row;

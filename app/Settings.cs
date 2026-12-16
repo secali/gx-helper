@@ -1904,6 +1904,7 @@ namespace GHelper
             buttonTuning.FlatAppearance.BorderSize = 0;
             buttonTuning.FlatAppearance.BorderColor = borderSecond;
             buttonTuning.Click += (_, _) => TuningToggle();
+            toolTip.SetToolTip(buttonTuning, "Ajustes avanzados de RC73XA: Optimizador, CPU Max MHz, Xbox FSE, RGB y API/MCP");
 
             tableButtons.Controls.Clear();
             tableButtons.ColumnStyles.Clear();
