@@ -768,5 +768,34 @@ namespace GHelper.Ally
             SetMode(saved);
         }
 
+        private const string GameBarRegPath = @"Software\Microsoft\GameBar";
+        private const string UseNexusValueName = "UseNexusForGameBarEnabled";
+
+        public static bool IsXboxButtonGameBarDisabled()
+        {
+            try
+            {
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(GameBarRegPath);
+                if (key?.GetValue(UseNexusValueName) is int val)
+                    return val == 0;
+            }
+            catch { }
+            return false;
+        }
+
+        public static void SetXboxButtonGameBarDisabled(bool disabled)
+        {
+            try
+            {
+                using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(GameBarRegPath, true);
+                key?.SetValue(UseNexusValueName, disabled ? 0 : 1, Microsoft.Win32.RegistryValueKind.DWord);
+                Logger.WriteLine($"Xbox button Game Bar: {(disabled ? "Disabled (free for Steam)" : "Enabled")}");
+            }
+            catch (Exception ex)
+            {
+                Logger.WriteLine($"Failed to update Xbox button Game Bar setting: {ex.Message}");
+            }
+        }
+
     }
 }

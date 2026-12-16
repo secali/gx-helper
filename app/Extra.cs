@@ -34,6 +34,7 @@ namespace GHelper
         private RCheckBox? _chkFseDetection;
         private RCheckBox? _chkAllyNav;
         private RCheckBox? _chkNoActivate;
+        private RCheckBox? _chkDisableXboxGameBar;
         private RComboBox? _comboTheme;
         private RComboBox? _comboBrightnessMode;
         private RCheckBox? _chkApiEnabled;
@@ -1150,9 +1151,11 @@ namespace GHelper
             _chkFseDetection = MakeTuningCheck("Gamepad en Xbox FSE / Launchers");
             _chkAllyNav = MakeTuningCheck("Navegación con mando (D-Pad / A / B)");
             _chkNoActivate = MakeTuningCheck("No robar foco (Xbox FSE)");
+            _chkDisableXboxGameBar = MakeTuningCheck("Botón Xbox libre para Steam (sin Game Bar)");
             root.Controls.Add(_chkFseDetection);
             root.Controls.Add(_chkAllyNav);
             root.Controls.Add(_chkNoActivate);
+            root.Controls.Add(_chkDisableXboxGameBar);
 
             // 3. Tema & RGB
             root.Controls.Add(MakeTuningSection("Tema & RGB"));
@@ -1198,6 +1201,7 @@ namespace GHelper
             _tuningToolTip.SetToolTip(_chkFseDetection, "Mantiene el mando en modo Gamepad automáticamente cuando estás en Xbox Full Screen Experience (XboxPcApp) o Playnite.");
             _tuningToolTip.SetToolTip(_chkAllyNav, "Permite moverte por los botones de GX-Helper con D-Pad/flechas, pulsar con A/Enter y cerrar con B/Esc.");
             _tuningToolTip.SetToolTip(_chkNoActivate, "Activa WS_EX_NOACTIVATE para abrir GX-Helper sin robar el foco ni provocar cambios de escritorio en Xbox FSE.");
+            _tuningToolTip.SetToolTip(_chkDisableXboxGameBar, "Evita que el botón Xbox del mando abra Windows Game Bar / widgets (UseNexusForGameBarEnabled=0), dejándolo libre para el overlay y atajos de Steam.");
             _tuningToolTip.SetToolTip(_chkApiEnabled, "Activa o desactiva la API HTTP local en 127.0.0.1 para consultar estado y ajustar parámetros sin tocar código.");
             _tuningToolTip.SetToolTip(_chkMcpEnabled, "Activa o desactiva el endpoint MCP JSON-RPC 2.0 (/mcp) para conectar agentes o herramientas externas.");
             _tuningToolTip.SetToolTip(btnJson, "Abre ghelper_tuning.json en tu editor para editar umbrales avanzados o añadir game_profiles.");
@@ -1327,6 +1331,8 @@ namespace GHelper
             _chkFseDetection.Checked = cfg.AllyAuto.EnableFseDetection;
             _chkAllyNav.Checked = cfg.Ui.AllyNavEnabled;
             _chkNoActivate.Checked = cfg.Ui.NoActivateWindow;
+            if (_chkDisableXboxGameBar is not null)
+                _chkDisableXboxGameBar.Checked = Ally.AllyControl.IsXboxButtonGameBarDisabled();
 
             _comboTheme.SelectedItem = string.Equals(cfg.Ui.ThemePreset, "stock", StringComparison.OrdinalIgnoreCase) ? "stock" : "violet";
             int bIdx = _comboBrightnessMode.Items.IndexOf(cfg.Aura.AllyBrightnessMode?.ToLowerInvariant() ?? "default");
@@ -1363,6 +1369,12 @@ namespace GHelper
             _chkFseDetection.CheckedChanged += (_, _) => SaveTuningFromUi();
             _chkAllyNav.CheckedChanged += (_, _) => SaveTuningFromUi();
             _chkNoActivate.CheckedChanged += (_, _) => SaveTuningFromUi();
+            if (_chkDisableXboxGameBar is not null)
+                _chkDisableXboxGameBar.CheckedChanged += (_, _) =>
+                {
+                    if (_loadingTuning) return;
+                    Ally.AllyControl.SetXboxButtonGameBarDisabled(_chkDisableXboxGameBar.Checked);
+                };
             _chkApiEnabled.CheckedChanged += (_, _) => SaveTuningFromUi();
             _chkMcpEnabled.CheckedChanged += (_, _) => SaveTuningFromUi();
 
