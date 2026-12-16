@@ -34,7 +34,7 @@ Documentación de todos los cambios, correcciones y herramientas añadidas sobre
 | **Curvas de ventilador y `FanFloor` (#6356)** | `app/Fans.cs`, `app/Mode/ModeControl.cs` | Añade validación de longitud en `GetFanFloor()` y mantiene consistente el checkbox *Apply Fan Curve* cuando los límites de potencia exigen curva activa. |
 | **Detección de *Dynamic Lighting* en `RC73XA`** | `app/AppConfig.cs` | Incluye `IsXboxAlly()` en `IsDynamicLighting()` para detectar Windows 11 Dynamic Lighting en 26H2. |
 | **Icono violeta/índigo personalizado** | `app/Resources/standard.ico`, `app/favicon.ico` | Desplaza el matiz azul original hacia violeta para distinguir visualmente esta compilación personalizada de la oficial. |
-| **UX/UI moderna Windows 11 + paleta violeta** | `app/UI/RForm.cs`, `app/UI/ControlHelper.cs`, `app/UI/RButton.cs`, `app/Settings.cs`, `app/Program.cs` | Esquema oscuro refinado con acento violeta (`#866EF8`) a juego con el icono, esquinas redondeadas DWM de Windows 11, borde sutil violeta, barra de ayuda de mando (`D-Pad / A / B`) y **Quick TDP Slider** en la ventana principal. |
+| **UX/UI moderna Windows 11 + paleta violeta** | `app/UI/RForm.cs`, `app/UI/ControlHelper.cs`, `app/UI/RButton.cs`, `app/Settings.cs`, `app/Program.cs` | Esquema oscuro refinado con acento violeta (`#866EF8`) a juego con el icono, esquinas redondeadas DWM de Windows 11, borde sutil violeta y barra de ayuda de mando (`D-Pad / A / B`). |
 
 ---
 
@@ -66,8 +66,7 @@ Ubicación: `%AppData%\GHelper\ghelper_tuning.json` (se crea automáticamente al
     "no_activate_window": false,
     "ally_nav_enabled": true,
     "ally_nav_dock_fullscreen": false,
-    "theme_preset": "violet",
-    "quick_tdp_slider": true
+    "theme_preset": "violet"
   },
   "auto_tdp": {
     "min_tdp": 6,
@@ -87,7 +86,6 @@ Ubicación: `%AppData%\GHelper\ghelper_tuning.json` (se crea automáticamente al
   - `ally_nav_enabled`: activa o desactiva la navegación con mando en G-Helper.
   - `ally_nav_dock_fullscreen`: acopla la ventana a altura completa a la derecha cuando se navega con mando.
   - `theme_preset`: `"violet"` (tema oscuro moderno con acento violeta) o `"stock"` (colores originales de G-Helper).
-  - `quick_tdp_slider`: muestra u oculta el slider rápido de TDP en la ventana principal.
 - **`auto_tdp`**: controla el TDP mínimo (`min_tdp`), los ticks de subida/bajada (`up_ticks`, `down_ticks`) y el paso en vatios (`step_watts`, `0` = automático).
 
 ---

@@ -85,9 +85,6 @@ namespace GHelper.Helpers
 
         [JsonPropertyName("theme_preset")]
         public string ThemePreset { get; set; } = "violet";
-
-        [JsonPropertyName("quick_tdp_slider")]
-        public bool QuickTdpSlider { get; set; } = true;
     }
 
     public sealed class AutoTdpSettings
