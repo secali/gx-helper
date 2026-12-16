@@ -61,7 +61,7 @@ namespace GHelper.UI
             }
         }
 
-        public static Color NavFocusColor = Color.FromArgb(255, 255, 165, 0);
+        public static Color NavFocusColor = Color.FromArgb(255, 167, 139, 250);
 
         private bool secondary = false;
         public bool Secondary

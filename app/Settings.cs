@@ -77,6 +77,12 @@ namespace GHelper
 
         public Ally.AllyNavigator? allyNavigator;
 
+        private Panel? panelQuickTdp;
+        private Slider? sliderQuickTdp;
+        private Label? labelQuickTdpValue;
+        private bool _ignoreQuickTdp;
+        private Label? labelNavHint;
+
         public SettingsForm()
         {
 
@@ -306,7 +312,11 @@ namespace GHelper
             Text = "G-Helper " + (ProcessHelper.IsUserAdministrator() ? "—" : "-") + " " + AppConfig.GetModelShort();
             TopMost = AppConfig.Is("topmost");
 
-            if (AppConfig.IsAlly()) allyNavigator = new Ally.AllyNavigator(this, allyControl);
+            if (AppConfig.IsAlly())
+            {
+                allyNavigator = new Ally.AllyNavigator(this, allyControl);
+                InitAllyQuickUi();
+            }
 
             //This will auto position the window again when it resizes. Might mess with position if people drag the window somewhere else.
             this.Resize += SettingsForm_Resize;
@@ -1849,6 +1859,123 @@ namespace GHelper
         }
 
 
+        private void InitAllyQuickUi()
+        {
+            var ui = TuningConfig.Current.Ui;
+
+            panelQuickTdp = new Panel
+            {
+                Dock = DockStyle.Bottom,
+                Height = 56,
+                Padding = new Padding(0, 6, 0, 0),
+                Visible = ui.QuickTdpSlider
+            };
+
+            var header = new Panel { Dock = DockStyle.Top, Height = 20 };
+            var lblTitle = new Label
+            {
+                Dock = DockStyle.Left,
+                AutoSize = true,
+                Text = "Quick TDP",
+                Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+                ForeColor = foreMain
+            };
+            labelQuickTdpValue = new Label
+            {
+                Dock = DockStyle.Right,
+                AutoSize = true,
+                Text = "25W",
+                Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+                ForeColor = colorStandard,
+                TextAlign = ContentAlignment.MiddleRight
+            };
+            header.Controls.Add(labelQuickTdpValue);
+            header.Controls.Add(lblTitle);
+
+            sliderQuickTdp = new Slider
+            {
+                Dock = DockStyle.Bottom,
+                Height = 32,
+                Min = AsusACPI.MinTotal,
+                Max = AppConfig.IsXboxAlly() ? 45 : 35,
+                Step = 1,
+                accentColor = colorStandard,
+                borderColor = buttonMain
+            };
+
+            sliderQuickTdp.ValueChanged += (s, e) =>
+            {
+                if (labelQuickTdpValue is not null && sliderQuickTdp is not null)
+                    labelQuickTdpValue.Text = $"{sliderQuickTdp.Value}W";
+            };
+            sliderQuickTdp.MouseUp += (s, e) => ApplyQuickTdpFromSlider();
+            sliderQuickTdp.KeyUp += (s, e) => ApplyQuickTdpFromSlider();
+
+            panelQuickTdp.Controls.Add(sliderQuickTdp);
+            panelQuickTdp.Controls.Add(header);
+            panelPerformance.Controls.Add(panelQuickTdp);
+
+            labelNavHint = new Label
+            {
+                Dock = DockStyle.Bottom,
+                Height = 24,
+                Text = "D-Pad Navegar  ·  A Seleccionar  ·  B Cerrar",
+                Font = new Font("Segoe UI", 8F),
+                ForeColor = colorGray,
+                TextAlign = ContentAlignment.MiddleCenter,
+                Visible = ui.AllyNavEnabled
+            };
+            panelFooter.Controls.Add(labelNavHint);
+
+            SyncQuickTdpSlider();
+
+            TuningConfig.OnChanged += () =>
+            {
+                if (!IsHandleCreated || IsDisposed) return;
+                try
+                {
+                    BeginInvoke(() =>
+                    {
+                        var cur = TuningConfig.Current.Ui;
+                        if (panelQuickTdp is not null) panelQuickTdp.Visible = cur.QuickTdpSlider;
+                        if (labelNavHint is not null) labelNavHint.Visible = cur.AllyNavEnabled;
+                    });
+                }
+                catch { }
+            };
+        }
+
+        private void ApplyQuickTdpFromSlider()
+        {
+            if (_ignoreQuickTdp || sliderQuickTdp is null) return;
+            int v = sliderQuickTdp.Value;
+            AppConfig.SetMode("limit_total", v);
+            AppConfig.SetMode("limit_slow", Math.Min(AsusACPI.MaxTotal, v + 2));
+            AppConfig.SetMode("limit_fast", Math.Min(AsusACPI.MaxTotal, v + 4));
+            AppConfig.SetMode("auto_apply_power", 1);
+            Program.modeControl.SetPower();
+        }
+
+        public void SyncQuickTdpSlider()
+        {
+            if (sliderQuickTdp is null || labelQuickTdpValue is null) return;
+            int limit = AppConfig.GetMode("limit_total");
+            if (limit <= 0)
+            {
+                limit = Modes.GetCurrentBase() switch
+                {
+                    1 => AppConfig.IsXboxAlly() ? 35 : 25,
+                    2 => AppConfig.IsXboxAlly() ? 13 : 10,
+                    _ => AppConfig.IsXboxAlly() ? 17 : 15
+                };
+            }
+            limit = Math.Clamp(limit, sliderQuickTdp.Min, sliderQuickTdp.Max);
+            _ignoreQuickTdp = true;
+            sliderQuickTdp.Value = limit;
+            labelQuickTdpValue.Text = $"{limit}W";
+            _ignoreQuickTdp = false;
+        }
+
         public void SetModeLabel(string modeText)
         {
             if (InvokeRequired)
@@ -1857,12 +1984,14 @@ namespace GHelper
                 {
                     labelPerf.Text = modeText;
                     panelPerformance.AccessibleName = labelPerf.Text;
+                    SyncQuickTdpSlider();
                 });
             }
             else
             {
                 labelPerf.Text = modeText;
                 panelPerformance.AccessibleName = labelPerf.Text;
+                SyncQuickTdpSlider();
             }
 
         }

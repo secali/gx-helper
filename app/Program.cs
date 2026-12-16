@@ -114,6 +114,7 @@ namespace GHelper
             AsusService.StopOnStartup();
 
             Application.EnableVisualStyles();
+            TuningConfig.Init();
 
             HardwareControl.RecreateGpuControl();
 
@@ -222,7 +223,6 @@ namespace GHelper
             if (AppConfig.IsOverlay())
                 hardwareOverlay?.StartOverlay();
 
-            TuningConfig.Init();
             LocalApiServer.Start();
 
             Application.ApplicationExit += OnExit;
@@ -454,7 +454,7 @@ namespace GHelper
                 settingsForm.Show();
                 settingsForm.ShowAll();
 
-                settingsForm.Left = screen.WorkingArea.Right - 10 - settingsForm.Width;
+                settingsForm.Left = screen.WorkingArea.Right - 16 - settingsForm.Width;
 
                 if (AppConfig.IsAlly())
                     settingsForm.Top = Math.Max(10, screen.Bounds.Height - 110 - settingsForm.Height);

@@ -1,4 +1,5 @@
-﻿using Microsoft.Win32;
+﻿using GHelper.Helpers;
+using Microsoft.Win32;
 using System.Runtime.InteropServices;
 
 namespace GHelper.UI
@@ -52,19 +53,53 @@ namespace GHelper.UI
         public static void InitColors(bool darkTheme)
         {
             flatTheme = AppConfig.GetString("theme")?.ToLower() == "flat";
+            bool violet = !string.Equals(TuningConfig.Current.Ui.ThemePreset, "stock", StringComparison.OrdinalIgnoreCase);
+
+            if (violet)
+            {
+                colorEco = Color.FromArgb(255, 16, 201, 154);
+                colorStandard = Color.FromArgb(255, 134, 110, 248);
+                colorTurbo = Color.FromArgb(255, 255, 59, 92);
+                colorCustom = Color.FromArgb(255, 255, 158, 44);
+                colorGray = Color.FromArgb(255, 154, 154, 176);
+            }
+            else
+            {
+                colorEco = Color.FromArgb(255, 6, 180, 138);
+                colorStandard = Color.FromArgb(255, 58, 174, 239);
+                colorTurbo = Color.FromArgb(255, 255, 32, 32);
+                colorCustom = Color.FromArgb(255, 255, 128, 0);
+                colorGray = Color.FromArgb(255, 168, 168, 168);
+            }
 
             if (darkTheme)
             {
-                buttonMain = Color.FromArgb(255, 46, 46, 46);
-                buttonSecond = Color.FromArgb(255, 36, 36, 36);
+                if (violet)
+                {
+                    buttonMain = Color.FromArgb(255, 34, 34, 45);
+                    buttonSecond = Color.FromArgb(255, 28, 28, 38);
 
-                formBack = Color.FromArgb(255, 28, 28, 28);
-                foreMain = Color.FromArgb(255, 240, 240, 240);
-                borderMain = Color.FromArgb(255, 55, 55, 55);
-                borderSecond = Color.FromArgb(255, 42, 42, 42);
+                    formBack = Color.FromArgb(255, 22, 22, 29);
+                    foreMain = Color.FromArgb(255, 244, 244, 250);
+                    borderMain = Color.FromArgb(255, 54, 54, 72);
+                    borderSecond = Color.FromArgb(255, 42, 42, 56);
 
-                chartMain = Color.FromArgb(255, 35, 35, 35);
-                chartGrid = Color.FromArgb(255, 70, 70, 70);
+                    chartMain = Color.FromArgb(255, 27, 27, 36);
+                    chartGrid = Color.FromArgb(255, 58, 58, 78);
+                }
+                else
+                {
+                    buttonMain = Color.FromArgb(255, 46, 46, 46);
+                    buttonSecond = Color.FromArgb(255, 36, 36, 36);
+
+                    formBack = Color.FromArgb(255, 28, 28, 28);
+                    foreMain = Color.FromArgb(255, 240, 240, 240);
+                    borderMain = Color.FromArgb(255, 55, 55, 55);
+                    borderSecond = Color.FromArgb(255, 42, 42, 42);
+
+                    chartMain = Color.FromArgb(255, 35, 35, 35);
+                    chartGrid = Color.FromArgb(255, 70, 70, 70);
+                }
             }
             else
             {
@@ -123,7 +158,16 @@ namespace GHelper.UI
             if (changed || firstInit)
             {
                 DwmSetWindowAttribute(Handle, 20, new[] { darkTheme ? 1 : 0 }, 4);
-                SetPreferredAppMode(darkTheme ? 1 : 0); 
+                DwmSetWindowAttribute(Handle, 33, new[] { 2 }, 4); // DWMWCP_ROUND
+                int captionColor = (formBack.B << 16) | (formBack.G << 8) | formBack.R;
+                DwmSetWindowAttribute(Handle, 35, new[] { captionColor }, 4);
+                bool violet = !string.Equals(TuningConfig.Current.Ui.ThemePreset, "stock", StringComparison.OrdinalIgnoreCase);
+                int borderColorRef = (darkTheme && violet)
+                    ? 0x007A5B6B // #6B5B7A subtle violet border (COLORREF = 0x00BBGGRR)
+                    : (borderMain.B << 16) | (borderMain.G << 8) | borderMain.R;
+                DwmSetWindowAttribute(Handle, 34, new[] { borderColorRef }, 4);
+
+                SetPreferredAppMode(darkTheme ? 1 : 0);
                 SetWindowTheme(Handle, darkTheme ? "DarkMode_Explorer" : "Explorer", null);
                 ControlHelper.Adjust(this, changed);
                 this.Invalidate();

@@ -82,6 +82,12 @@ namespace GHelper.Helpers
 
         [JsonPropertyName("ally_nav_dock_fullscreen")]
         public bool AllyNavDockFullscreen { get; set; } = false;
+
+        [JsonPropertyName("theme_preset")]
+        public string ThemePreset { get; set; } = "violet";
+
+        [JsonPropertyName("quick_tdp_slider")]
+        public bool QuickTdpSlider { get; set; } = true;
     }
 
     public sealed class AutoTdpSettings
@@ -205,6 +211,8 @@ namespace GHelper.Helpers
             if (string.IsNullOrWhiteSpace(data.Aura.AllyBrightnessMode))
                 data.Aura.AllyBrightnessMode = "default";
             data.Ui ??= new UiSettings();
+            if (string.IsNullOrWhiteSpace(data.Ui.ThemePreset))
+                data.Ui.ThemePreset = "violet";
             data.AutoTdp ??= new AutoTdpSettings();
             data.AutoTdp.MinTdp = Math.Max(5, data.AutoTdp.MinTdp);
             data.AutoTdp.UpTicks = Math.Max(1, data.AutoTdp.UpTicks);
