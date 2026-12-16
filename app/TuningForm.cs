@@ -110,7 +110,7 @@ namespace GHelper
             _comboTheme = MakeCombo();
             _comboTheme.Items.Add("violet");
             _comboTheme.Items.Add("stock");
-            root.Controls.Add(ComboRow("Tema UI", _comboTheme, "Cambia entre el tema oscuro violeta personalizado ('violet') y los colores originales de G-Helper ('stock'). Requiere reabrir ventana o cambiar tema del sistema."));
+            root.Controls.Add(ComboRow("Tema UI", _comboTheme, "Cambia entre el tema oscuro violeta personalizado ('violet') y los colores originales de GX-Helper ('stock'). Requiere reabrir ventana o cambiar tema del sistema."));
 
             _comboBrightnessMode = MakeCombo();
             foreach (string m in new[] { "default", "post_apply", "write_5d", "feature_5a", "both_5a_5d" })
@@ -186,8 +186,8 @@ namespace GHelper
             _toolTip.SetToolTip(_chkGameProfiles, "Aplica automáticamente el perfil configurado en game_profiles (TDP, FPS, CPU MHz, modo mando) al abrir un juego y restaura tu perfil al salir.");
             _toolTip.SetToolTip(_lblStatus, "Resumen en vivo: perfil de juego activo, recuperaciones anti-overshoot en esta sesión y número de juegos con TDP aprendido.");
             _toolTip.SetToolTip(_chkFseDetection, "Mantiene el mando en modo Gamepad automáticamente cuando estás en Xbox Full Screen Experience (XboxPcApp) o Playnite.");
-            _toolTip.SetToolTip(_chkAllyNav, "Permite moverte por los botones de G-Helper con D-Pad/flechas, pulsar con A/Enter y cerrar con B/Esc.");
-            _toolTip.SetToolTip(_chkNoActivate, "Activa WS_EX_NOACTIVATE para abrir G-Helper sin robar el foco ni provocar cambios de escritorio en Xbox FSE.");
+            _toolTip.SetToolTip(_chkAllyNav, "Permite moverte por los botones de GX-Helper con D-Pad/flechas, pulsar con A/Enter y cerrar con B/Esc.");
+            _toolTip.SetToolTip(_chkNoActivate, "Activa WS_EX_NOACTIVATE para abrir GX-Helper sin robar el foco ni provocar cambios de escritorio en Xbox FSE.");
             _toolTip.SetToolTip(_chkApiEnabled, "Activa o desactiva la API HTTP local en 127.0.0.1 para consultar estado y ajustar parámetros sin tocar código.");
             _toolTip.SetToolTip(_chkMcpEnabled, "Activa o desactiva el endpoint MCP JSON-RPC 2.0 (/mcp) para conectar agentes o herramientas externas.");
             _toolTip.SetToolTip(btnJson, "Abre ghelper_tuning.json en tu editor para editar umbrales avanzados o añadir game_profiles.");

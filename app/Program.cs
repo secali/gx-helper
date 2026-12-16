@@ -120,7 +120,7 @@ namespace GHelper
 
             trayIcon = new NotifyIcon
             {
-                Text = "G-Helper",
+                Text = "GX-Helper",
                 Icon = Properties.Resources.standard,
                 Visible = true
             };

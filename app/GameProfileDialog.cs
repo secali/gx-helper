@@ -306,14 +306,44 @@ namespace GHelper
 
         private void BrowseExecutable()
         {
-            using var ofd = new OpenFileDialog
+            string? selected = null;
+            bool wasTopMost = TopMost;
+            try
             {
-                Title = "Seleccionar ejecutable del juego",
-                Filter = "Ejecutables (*.exe)|*.exe|Todos los archivos (*.*)|*.*",
-                CheckFileExists = true
-            };
-            if (ofd.ShowDialog(this) == DialogResult.OK)
-                _txtProcess.Text = Path.GetFileNameWithoutExtension(ofd.FileName);
+                TopMost = false;
+                var t = new Thread(() =>
+                {
+                    try
+                    {
+                        using var ofd = new OpenFileDialog
+                        {
+                            Title = "Seleccionar ejecutable del juego",
+                            Filter = "Ejecutables (*.exe)|*.exe|Todos los archivos (*.*)|*.*",
+                            CheckFileExists = true
+                        };
+                        if (ofd.ShowDialog() == DialogResult.OK)
+                            selected = ofd.FileName;
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.WriteLine($"GameProfileDialog file picker error: {ex.Message}");
+                    }
+                });
+                t.SetApartmentState(ApartmentState.STA);
+                t.Start();
+                t.Join();
+            }
+            catch (Exception ex)
+            {
+                Logger.WriteLine($"GameProfileDialog thread error: {ex.Message}");
+            }
+            finally
+            {
+                TopMost = wasTopMost;
+            }
+
+            if (!string.IsNullOrWhiteSpace(selected))
+                _txtProcess.Text = Path.GetFileNameWithoutExtension(selected);
         }
 
         private void OnSave()
