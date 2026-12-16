@@ -1044,8 +1044,7 @@ namespace GHelper
             if (comboCpuMaxFreq is not null)
             {
                 _loadingCpuMax = true;
-                int mhz = AppConfig.GetMode("cpu_max_mhz");
-                if (mhz < 0) mhz = PowerNative.GetCPUMaxFreq();
+                int mhz = Math.Max(0, AppConfig.GetMode("cpu_max_mhz"));
                 int matchIdx = 0;
                 for (int i = 0; i < comboCpuMaxFreq.Items.Count; i++)
                 {
@@ -1464,6 +1463,8 @@ namespace GHelper
 
             AdvancedScroll();
             AppConfig.RemoveMode("cpu_temp");
+            AppConfig.RemoveMode("cpu_max_mhz");
+            PowerNative.SetCPUMaxFreq(0);
 
             modeControl.ResetPerformanceMode();
 
