@@ -22,6 +22,28 @@ namespace GHelper
 
         const string EMPTY = "--------------";
 
+        private RCheckBox? _chkOvershoot;
+        private RCheckBox? _chkAutoLearning;
+        private RButton? _btnClearLearning;
+        private RCheckBox? _chkGameProfiles;
+        private Label? _lblTuningStatus;
+        private RCheckBox? _chkFseDetection;
+        private RCheckBox? _chkAllyNav;
+        private RCheckBox? _chkNoActivate;
+        private RComboBox? _comboTheme;
+        private RComboBox? _comboBrightnessMode;
+        private RCheckBox? _chkApiEnabled;
+        private RCheckBox? _chkMcpEnabled;
+        private readonly List<Label> _tuningSectionLabels = new();
+        private readonly ToolTip _tuningToolTip = new()
+        {
+            InitialDelay = 250,
+            AutoPopDelay = 12000,
+            ReshowDelay = 100,
+            ShowAlways = true
+        };
+        private bool _loadingTuning = true;
+
 
         private void SetKeyCombo(ComboBox combo, TextBox txbox, string name)
         {
@@ -334,7 +356,14 @@ namespace GHelper
             }
 
 
+            InitRc73xaTuningUi();
+
             InitTheme();
+            foreach (var lbl in _tuningSectionLabels)
+                lbl.ForeColor = colorStandard;
+            if (_lblTuningStatus is not null)
+                _lblTuningStatus.ForeColor = colorGray;
+
             Shown += Keyboard_Shown;
 
             comboKeyboardSpeed.DropDownStyle = ComboBoxStyle.DropDownList;
@@ -976,7 +1005,8 @@ namespace GHelper
                 Top = Program.settingsForm.Top;
             }
 
-            Left = Program.settingsForm.Left - Width - 5;
+            var area = Screen.FromControl(Program.settingsForm).WorkingArea;
+            Left = Math.Max(area.Left + 4, Program.settingsForm.Left - Width - 5);
             InitServices();
         }
 
@@ -999,6 +1029,337 @@ namespace GHelper
         private void panelAPU_Paint(object sender, PaintEventArgs e)
         {
 
+        }
+
+        private void InitRc73xaTuningUi()
+        {
+            float scale = DeviceDpi / 96f;
+
+            var panelTuningHeader = new Panel
+            {
+                AutoSize = true,
+                BackColor = panelSettingsHeader.BackColor,
+                Dock = DockStyle.Top,
+                Padding = panelSettingsHeader.Padding
+            };
+
+            var lblHeader = new Label
+            {
+                AutoSize = true,
+                Font = labelSettings.Font,
+                Location = labelSettings.Location,
+                Text = "Ajustes RC73XA",
+                UseMnemonic = false
+            };
+            panelTuningHeader.Controls.Add(lblHeader);
+
+            var panelTuning = new Panel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Dock = DockStyle.Top,
+                Padding = new Padding((int)(21 * scale), (int)(8 * scale), (int)(15 * scale), (int)(10 * scale))
+            };
+
+            var root = new TableLayoutPanel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                Dock = DockStyle.Top
+            };
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+
+            // 1. Optimizador
+            root.Controls.Add(MakeTuningSection("Optimizador"));
+            _chkOvershoot = MakeTuningCheck("Control anti-exceso TDP (EC/SMU)");
+            root.Controls.Add(_chkOvershoot);
+
+            var learnRow = new TableLayoutPanel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                Dock = DockStyle.Top,
+                Margin = new Padding(0)
+            };
+            learnRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 75F));
+            learnRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
+            _chkAutoLearning = MakeTuningCheck("AutoTDP con aprendizaje");
+            _btnClearLearning = new RButton
+            {
+                Text = "Limpiar",
+                Secondary = true,
+                BorderRadius = 4,
+                Dock = DockStyle.Fill,
+                Margin = new Padding(6, 3, 0, 3),
+                Height = (int)(28 * scale)
+            };
+            learnRow.Controls.Add(_chkAutoLearning, 0, 0);
+            learnRow.Controls.Add(_btnClearLearning, 1, 0);
+            root.Controls.Add(learnRow);
+
+            _chkGameProfiles = MakeTuningCheck("Perfiles por juego");
+            root.Controls.Add(_chkGameProfiles);
+
+            _lblTuningStatus = new Label
+            {
+                AutoSize = true,
+                Font = new Font("Segoe UI", 8F),
+                Margin = new Padding(2, 2, 2, 8)
+            };
+            root.Controls.Add(_lblTuningStatus);
+
+            // 2. Mando & Xbox FSE
+            root.Controls.Add(MakeTuningSection("Mando & Xbox FSE"));
+            _chkFseDetection = MakeTuningCheck("Gamepad en Xbox FSE / Launchers");
+            _chkAllyNav = MakeTuningCheck("Navegación con mando (D-Pad / A / B)");
+            _chkNoActivate = MakeTuningCheck("No robar foco (Xbox FSE)");
+            root.Controls.Add(_chkFseDetection);
+            root.Controls.Add(_chkAllyNav);
+            root.Controls.Add(_chkNoActivate);
+
+            // 3. Tema & RGB
+            root.Controls.Add(MakeTuningSection("Tema & RGB"));
+            _comboTheme = MakeTuningCombo();
+            _comboTheme.Items.Add("violet");
+            _comboTheme.Items.Add("stock");
+            root.Controls.Add(MakeTuningComboRow("Tema UI", _comboTheme, "Cambia entre el tema oscuro violeta personalizado ('violet') y los colores originales de GX-Helper ('stock'). Requiere reabrir ventana o cambiar tema del sistema."));
+
+            _comboBrightnessMode = MakeTuningCombo();
+            foreach (string m in new[] { "default", "post_apply", "write_5d", "feature_5a", "both_5a_5d" })
+                _comboBrightnessMode.Items.Add(m);
+            root.Controls.Add(MakeTuningComboRow("Brillo aros (#6367)", _comboBrightnessMode, "Selecciona cómo se envía el brillo a los aros RGB en la ROG Xbox Ally X (útil para probar #6367 en modo Arcoíris/Ciclo de color). Se aplica al instante."));
+
+            // 4. API & MCP
+            root.Controls.Add(MakeTuningSection("API & MCP"));
+            _chkApiEnabled = MakeTuningCheck("API HTTP local (127.0.0.1)");
+            _chkMcpEnabled = MakeTuningCheck("Servidor MCP (/mcp)");
+            root.Controls.Add(_chkApiEnabled);
+            root.Controls.Add(_chkMcpEnabled);
+
+            var btnJson = new RButton
+            {
+                Text = "Abrir JSON",
+                Secondary = true,
+                BorderRadius = 4,
+                Dock = DockStyle.Top,
+                Height = (int)(32 * scale),
+                Margin = new Padding(0, 8, 0, 0)
+            };
+            btnJson.Click += (_, _) =>
+            {
+                if (!string.IsNullOrEmpty(TuningConfig.FilePath) && File.Exists(TuningConfig.FilePath))
+                    Process.Start(new ProcessStartInfo(TuningConfig.FilePath) { UseShellExecute = true });
+            };
+            root.Controls.Add(btnJson);
+
+            // Tooltips
+            _tuningToolTip.SetToolTip(_chkOvershoot, "Detecta si el consumo real supera el TDP fijado (tras despertar o cambios de modo) y reaplica automáticamente los límites EC/SMU.");
+            _tuningToolTip.SetToolTip(_chkAutoLearning, "Recuerda el TDP óptimo por juego/proceso cuando usas AutoTDP para arrancar más rápido la próxima vez.");
+            _tuningToolTip.SetToolTip(_btnClearLearning, "Borra todas las muestras de TDP aprendidas por juego en autotdp_learning.json.");
+            _tuningToolTip.SetToolTip(_chkGameProfiles, "Aplica automáticamente el perfil configurado en game_profiles (TDP, FPS, CPU MHz, modo mando) al abrir un juego y restaura tu perfil al salir.");
+            _tuningToolTip.SetToolTip(_lblTuningStatus, "Resumen en vivo: perfil de juego activo, recuperaciones anti-overshoot en esta sesión y número de juegos con TDP aprendido.");
+            _tuningToolTip.SetToolTip(_chkFseDetection, "Mantiene el mando en modo Gamepad automáticamente cuando estás en Xbox Full Screen Experience (XboxPcApp) o Playnite.");
+            _tuningToolTip.SetToolTip(_chkAllyNav, "Permite moverte por los botones de GX-Helper con D-Pad/flechas, pulsar con A/Enter y cerrar con B/Esc.");
+            _tuningToolTip.SetToolTip(_chkNoActivate, "Activa WS_EX_NOACTIVATE para abrir GX-Helper sin robar el foco ni provocar cambios de escritorio en Xbox FSE.");
+            _tuningToolTip.SetToolTip(_chkApiEnabled, "Activa o desactiva la API HTTP local en 127.0.0.1 para consultar estado y ajustar parámetros sin tocar código.");
+            _tuningToolTip.SetToolTip(_chkMcpEnabled, "Activa o desactiva el endpoint MCP JSON-RPC 2.0 (/mcp) para conectar agentes o herramientas externas.");
+            _tuningToolTip.SetToolTip(btnJson, "Abre ghelper_tuning.json en tu editor para editar umbrales avanzados o añadir game_profiles.");
+
+            panelTuning.Controls.Add(root);
+
+            Controls.Add(panelTuningHeader);
+            Controls.Add(panelTuning);
+            Controls.SetChildIndex(panelTuningHeader, 1);
+            Controls.SetChildIndex(panelTuning, 1);
+
+            LoadTuningValues();
+            WireTuningEvents();
+
+            TuningConfig.OnChanged += OnTuningConfigChangedInExtra;
+            FormClosed += (_, _) =>
+            {
+                TuningConfig.OnChanged -= OnTuningConfigChangedInExtra;
+                _tuningToolTip.Dispose();
+            };
+        }
+
+        private void OnTuningConfigChangedInExtra()
+        {
+            if (IsDisposed || !IsHandleCreated) return;
+            try { BeginInvoke(LoadTuningValues); } catch { }
+        }
+
+        private Label MakeTuningSection(string title)
+        {
+            var lbl = new Label
+            {
+                AutoSize = true,
+                Text = title,
+                UseMnemonic = false,
+                Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+                Margin = new Padding(0, 6, 0, 4)
+            };
+            _tuningSectionLabels.Add(lbl);
+            return lbl;
+        }
+
+        private static RCheckBox MakeTuningCheck(string text)
+        {
+            return new RCheckBox
+            {
+                AutoSize = true,
+                Text = text,
+                Font = new Font("Segoe UI", 9F),
+                Margin = new Padding(2, 3, 2, 3)
+            };
+        }
+
+        private static RComboBox MakeTuningCombo()
+        {
+            return new RComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0, 2, 0, 2)
+            };
+        }
+
+        private TableLayoutPanel MakeTuningComboRow(string title, RComboBox combo, string tip)
+        {
+            var row = new TableLayoutPanel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                Dock = DockStyle.Top,
+                Margin = new Padding(2, 3, 0, 3)
+            };
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48F));
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52F));
+
+            var lbl = new Label
+            {
+                AutoSize = true,
+                Text = title,
+                UseMnemonic = false,
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleLeft,
+                Font = new Font("Segoe UI", 9F)
+            };
+
+            _tuningToolTip.SetToolTip(lbl, tip);
+            _tuningToolTip.SetToolTip(combo, tip);
+            row.Controls.Add(lbl, 0, 0);
+            row.Controls.Add(combo, 1, 0);
+            return row;
+        }
+
+        private void LoadTuningValues()
+        {
+            if (_chkOvershoot is null || _chkAutoLearning is null || _chkGameProfiles is null ||
+                _chkFseDetection is null || _chkAllyNav is null || _chkNoActivate is null ||
+                _comboTheme is null || _comboBrightnessMode is null ||
+                _chkApiEnabled is null || _chkMcpEnabled is null)
+                return;
+
+            _loadingTuning = true;
+            var cfg = TuningConfig.Current;
+
+            _chkOvershoot.Checked = cfg.Optimizer.AntiOvershootEnabled;
+            _chkAutoLearning.Checked = cfg.Optimizer.AutoTdpLearningEnabled;
+            _chkGameProfiles.Checked = cfg.Optimizer.GameProfilesEnabled;
+
+            _chkFseDetection.Checked = cfg.AllyAuto.EnableFseDetection;
+            _chkAllyNav.Checked = cfg.Ui.AllyNavEnabled;
+            _chkNoActivate.Checked = cfg.Ui.NoActivateWindow;
+
+            _comboTheme.SelectedItem = string.Equals(cfg.Ui.ThemePreset, "stock", StringComparison.OrdinalIgnoreCase) ? "stock" : "violet";
+            int bIdx = _comboBrightnessMode.Items.IndexOf(cfg.Aura.AllyBrightnessMode?.ToLowerInvariant() ?? "default");
+            _comboBrightnessMode.SelectedIndex = bIdx >= 0 ? bIdx : 0;
+
+            _chkApiEnabled.Text = $"API HTTP local (127.0.0.1:{cfg.Api.Port})";
+            _chkApiEnabled.Checked = cfg.Api.Enabled;
+            _chkMcpEnabled.Checked = cfg.Api.EnableMcp;
+
+            RefreshTuningStatus();
+            _loadingTuning = false;
+        }
+
+        private void RefreshTuningStatus()
+        {
+            if (_lblTuningStatus is null) return;
+            string activeProf = string.IsNullOrEmpty(PowerOptimizer.ActiveGameProfile) ? "ninguno" : PowerOptimizer.ActiveGameProfile;
+            int learnedCount = AutoTdpLearning.GetSnapshot().Count;
+            _lblTuningStatus.Text = $"Perfil: {activeProf}  ·  Correcciones TDP: {PowerOptimizer.OvershootRecoveries}  ·  Aprendidos: {learnedCount}";
+            _lblTuningStatus.ForeColor = colorGray;
+        }
+
+        private void WireTuningEvents()
+        {
+            if (_chkOvershoot is null || _chkAutoLearning is null || _btnClearLearning is null ||
+                _chkGameProfiles is null || _chkFseDetection is null || _chkAllyNav is null ||
+                _chkNoActivate is null || _comboTheme is null || _comboBrightnessMode is null ||
+                _chkApiEnabled is null || _chkMcpEnabled is null)
+                return;
+
+            _chkOvershoot.CheckedChanged += (_, _) => SaveTuningFromUi();
+            _chkAutoLearning.CheckedChanged += (_, _) => SaveTuningFromUi();
+            _chkGameProfiles.CheckedChanged += (_, _) => SaveTuningFromUi();
+            _chkFseDetection.CheckedChanged += (_, _) => SaveTuningFromUi();
+            _chkAllyNav.CheckedChanged += (_, _) => SaveTuningFromUi();
+            _chkNoActivate.CheckedChanged += (_, _) => SaveTuningFromUi();
+            _chkApiEnabled.CheckedChanged += (_, _) => SaveTuningFromUi();
+            _chkMcpEnabled.CheckedChanged += (_, _) => SaveTuningFromUi();
+
+            _btnClearLearning.Click += (_, _) =>
+            {
+                AutoTdpLearning.Clear();
+                RefreshTuningStatus();
+            };
+
+            _comboTheme.SelectedIndexChanged += (_, _) =>
+            {
+                if (_loadingTuning) return;
+                SaveTuningFromUi();
+            };
+
+            _comboBrightnessMode.SelectedIndexChanged += (_, _) =>
+            {
+                if (_loadingTuning) return;
+                SaveTuningFromUi();
+                Aura.ApplyBrightness(InputDispatcher.GetBacklight(), "ExtraTuningUI");
+            };
+        }
+
+        private void SaveTuningFromUi()
+        {
+            if (_loadingTuning) return;
+            if (_chkOvershoot is null || _chkAutoLearning is null || _chkGameProfiles is null ||
+                _chkFseDetection is null || _chkAllyNav is null || _chkNoActivate is null ||
+                _comboTheme is null || _comboBrightnessMode is null ||
+                _chkApiEnabled is null || _chkMcpEnabled is null)
+                return;
+
+            var cfg = TuningConfig.Current;
+
+            cfg.Optimizer.AntiOvershootEnabled = _chkOvershoot.Checked;
+            cfg.Optimizer.AutoTdpLearningEnabled = _chkAutoLearning.Checked;
+            cfg.Optimizer.GameProfilesEnabled = _chkGameProfiles.Checked;
+
+            cfg.AllyAuto.EnableFseDetection = _chkFseDetection.Checked;
+            cfg.Ui.AllyNavEnabled = _chkAllyNav.Checked;
+            cfg.Ui.NoActivateWindow = _chkNoActivate.Checked;
+
+            cfg.Ui.ThemePreset = _comboTheme.SelectedItem?.ToString() ?? "violet";
+            cfg.Aura.AllyBrightnessMode = _comboBrightnessMode.SelectedItem?.ToString() ?? "default";
+
+            cfg.Api.Enabled = _chkApiEnabled.Checked;
+            cfg.Api.EnableMcp = _chkMcpEnabled.Checked;
+
+            TuningConfig.Save(cfg);
+            RefreshTuningStatus();
         }
     }
 }

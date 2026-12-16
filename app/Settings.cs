@@ -49,7 +49,6 @@ namespace GHelper
         public Updates? updatesForm;
         public Handheld? handheldForm;
         public OverlayConfig? overlayForm;
-        public TuningForm? tuningForm;
 
         static long lastRefresh;
         static long lastBatteryRefresh;
@@ -79,7 +78,6 @@ namespace GHelper
         public Ally.AllyNavigator? allyNavigator;
 
         private Label? labelNavHint;
-        private RButton? buttonTuning;
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
@@ -597,20 +595,6 @@ namespace GHelper
                 overlayForm.Show();
         }
 
-        public void TuningToggle()
-        {
-            if (tuningForm == null || tuningForm.Text == "")
-            {
-                tuningForm = new TuningForm();
-                AddOwnedForm(tuningForm);
-            }
-
-            if (tuningForm.Visible)
-                tuningForm.Close();
-            else
-                tuningForm.Show();
-        }
-
         private void ButtonHandheld_Click(object? sender, EventArgs e)
         {
             if (handheldForm == null || handheldForm.Text == "")
@@ -1001,7 +985,7 @@ namespace GHelper
             contextMenuStrip.Items.Add(menuOverlayGameOnly);
 
             var menuTuning = new ToolStripMenuItem("Ajustes RC73XA");
-            menuTuning.Click += (sender, args) => TuningToggle();
+            menuTuning.Click += (sender, args) => ButtonKeyboard_Click(this, EventArgs.Empty);
             menuTuning.Margin = padding;
             contextMenuStrip.Items.Add(menuTuning);
 
@@ -1886,37 +1870,6 @@ namespace GHelper
         private void InitAllyQuickUi()
         {
             var ui = TuningConfig.Current.Ui;
-
-            buttonTuning = new RButton
-            {
-                Text = "Ajustes",
-                Secondary = true,
-                BorderRadius = 2,
-                Dock = DockStyle.Top,
-                Height = buttonUpdates.Height,
-                Margin = buttonUpdates.Margin,
-                BackColor = buttonSecond,
-                ForeColor = foreMain,
-                FlatStyle = FlatStyle.Flat,
-                BorderColor = colorStandard,
-                Activated = true
-            };
-            buttonTuning.FlatAppearance.BorderSize = 0;
-            buttonTuning.FlatAppearance.BorderColor = borderSecond;
-            buttonTuning.Click += (_, _) => TuningToggle();
-            toolTip.SetToolTip(buttonTuning, "Ajustes avanzados de RC73XA: Optimizador, CPU Max MHz, Xbox FSE, RGB y API/MCP");
-
-            tableButtons.Controls.Clear();
-            tableButtons.ColumnStyles.Clear();
-            tableButtons.ColumnCount = 4;
-            tableButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
-            tableButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22F));
-            tableButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 36F));
-            tableButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22F));
-            tableButtons.Controls.Add(buttonTuning, 0, 0);
-            tableButtons.Controls.Add(buttonDonate, 1, 0);
-            tableButtons.Controls.Add(buttonUpdates, 2, 0);
-            tableButtons.Controls.Add(buttonQuit, 3, 0);
 
             labelNavHint = new Label
             {

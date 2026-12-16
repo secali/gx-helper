@@ -294,9 +294,6 @@ namespace GHelper
                     if (settingsForm.handheldForm is not null && settingsForm.handheldForm.Text != "")
                         settingsForm.handheldForm.InitTheme();
 
-                    if (settingsForm.tuningForm is not null && settingsForm.tuningForm.Text != "")
-                        settingsForm.tuningForm.InitTheme();
-
                     break;
             }
         }
