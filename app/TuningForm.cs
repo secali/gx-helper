@@ -1,0 +1,348 @@
+using GHelper.Helpers;
+using GHelper.Input;
+using GHelper.Mode;
+using GHelper.UI;
+using GHelper.USB;
+using System.Diagnostics;
+
+namespace GHelper
+{
+    public class TuningForm : RForm
+    {
+        private readonly RCheckBox _chkOvershoot;
+        private readonly RCheckBox _chkAutoLearning;
+        private readonly RButton _btnClearLearning;
+        private readonly RCheckBox _chkGameProfiles;
+        private readonly RComboBox _comboCpuMax;
+        private readonly Label _lblStatus;
+
+        private readonly RCheckBox _chkFseDetection;
+        private readonly RCheckBox _chkAllyNav;
+        private readonly RCheckBox _chkNoActivate;
+
+        private readonly RComboBox _comboTheme;
+        private readonly RComboBox _comboBrightnessMode;
+
+        private readonly RCheckBox _chkApiEnabled;
+        private readonly RCheckBox _chkMcpEnabled;
+
+        private bool _loading = true;
+
+        public TuningForm()
+        {
+            Text = "RC73XA Tuning";
+            FormBorderStyle = FormBorderStyle.FixedSingle;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            AutoScaleMode = AutoScaleMode.Dpi;
+            AutoSize = true;
+            AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            TopMost = Program.settingsForm.TopMost;
+            Padding = new Padding(12);
+
+            var root = new TableLayoutPanel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                Dock = DockStyle.Top,
+                MinimumSize = new Size(340, 0)
+            };
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+
+            // 1. Optimizador
+            root.Controls.Add(SectionLabel("Optimizador"));
+            _chkOvershoot = MakeCheck("TDP Anti-Overshoot (EC/SMU)");
+            root.Controls.Add(_chkOvershoot);
+
+            var learnRow = new TableLayoutPanel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                Dock = DockStyle.Top,
+                Margin = new Padding(0)
+            };
+            learnRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 75F));
+            learnRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
+            _chkAutoLearning = MakeCheck("AutoTDP con aprendizaje");
+            _btnClearLearning = new RButton
+            {
+                Text = "Limpiar",
+                Secondary = true,
+                BorderRadius = 4,
+                Dock = DockStyle.Fill,
+                Margin = new Padding(6, 3, 0, 3),
+                Height = 28
+            };
+            learnRow.Controls.Add(_chkAutoLearning, 0, 0);
+            learnRow.Controls.Add(_btnClearLearning, 1, 0);
+            root.Controls.Add(learnRow);
+
+            _chkGameProfiles = MakeCheck("Perfiles por juego");
+            root.Controls.Add(_chkGameProfiles);
+
+            _comboCpuMax = MakeCombo();
+            _comboCpuMax.Items.Add(new KeyValuePair<int, string>(0, "Sin límite (0 MHz)"));
+            foreach (int mhz in new[] { 2400, 2800, 3200, 3600, 4000, 4500 })
+                _comboCpuMax.Items.Add(new KeyValuePair<int, string>(mhz, $"{mhz} MHz"));
+            root.Controls.Add(ComboRow("CPU Max MHz", _comboCpuMax));
+
+            _lblStatus = new Label
+            {
+                AutoSize = true,
+                Font = new Font("Segoe UI", 8F),
+                ForeColor = colorGray,
+                Margin = new Padding(2, 2, 2, 8)
+            };
+            root.Controls.Add(_lblStatus);
+
+            // 2. Mando & Xbox FSE
+            root.Controls.Add(SectionLabel("Mando & Xbox FSE"));
+            _chkFseDetection = MakeCheck("Gamepad en Xbox FSE / Launchers");
+            _chkAllyNav = MakeCheck("Navegación con mando (D-Pad / A / B)");
+            _chkNoActivate = MakeCheck("No robar foco (Xbox FSE)");
+            root.Controls.Add(_chkFseDetection);
+            root.Controls.Add(_chkAllyNav);
+            root.Controls.Add(_chkNoActivate);
+
+            // 3. Tema & RGB
+            root.Controls.Add(SectionLabel("Tema & RGB"));
+            _comboTheme = MakeCombo();
+            _comboTheme.Items.Add("violet");
+            _comboTheme.Items.Add("stock");
+            root.Controls.Add(ComboRow("Tema UI", _comboTheme));
+
+            _comboBrightnessMode = MakeCombo();
+            foreach (string m in new[] { "default", "post_apply", "write_5d", "feature_5a", "both_5a_5d" })
+                _comboBrightnessMode.Items.Add(m);
+            root.Controls.Add(ComboRow("Brillo aros (#6367)", _comboBrightnessMode));
+
+            // 4. API & MCP
+            root.Controls.Add(SectionLabel("API & MCP"));
+            _chkApiEnabled = MakeCheck("API HTTP local (127.0.0.1)");
+            _chkMcpEnabled = MakeCheck("Servidor MCP (/mcp)");
+            root.Controls.Add(_chkApiEnabled);
+            root.Controls.Add(_chkMcpEnabled);
+
+            // Footer
+            var footer = new TableLayoutPanel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                Dock = DockStyle.Top,
+                Margin = new Padding(0, 10, 0, 0)
+            };
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+
+            var btnJson = new RButton
+            {
+                Text = "Abrir JSON",
+                Secondary = true,
+                BorderRadius = 4,
+                Dock = DockStyle.Fill,
+                Height = 32,
+                Margin = new Padding(0, 0, 4, 0)
+            };
+            var btnClose = new RButton
+            {
+                Text = "Cerrar",
+                Secondary = true,
+                BorderRadius = 4,
+                Dock = DockStyle.Fill,
+                Height = 32,
+                Margin = new Padding(4, 0, 0, 0)
+            };
+
+            btnJson.Click += (_, _) =>
+            {
+                try { Process.Start(new ProcessStartInfo(TuningConfig.FilePath) { UseShellExecute = true }); }
+                catch (Exception ex) { Logger.WriteLine($"Open JSON error: {ex.Message}"); }
+            };
+            btnClose.Click += (_, _) => Close();
+
+            footer.Controls.Add(btnJson, 0, 0);
+            footer.Controls.Add(btnClose, 1, 0);
+            root.Controls.Add(footer);
+
+            Controls.Add(root);
+
+            InitTheme(true);
+            LoadValues();
+            WireEvents();
+            Shown += (_, _) => PositionForm();
+        }
+
+        private static Label SectionLabel(string text) => new()
+        {
+            Text = text,
+            AutoSize = true,
+            Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+            ForeColor = colorStandard,
+            Margin = new Padding(0, 8, 0, 4)
+        };
+
+        private static RCheckBox MakeCheck(string text) => new()
+        {
+            Text = text,
+            AutoSize = true,
+            Dock = DockStyle.Top,
+            Padding = new Padding(8, 4, 8, 4),
+            Margin = new Padding(0, 2, 0, 2)
+        };
+
+        private static RComboBox MakeCombo() => new()
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 2, 0, 2),
+            Height = 28
+        };
+
+        private static TableLayoutPanel ComboRow(string labelText, RComboBox combo)
+        {
+            var row = new TableLayoutPanel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                Dock = DockStyle.Top,
+                Margin = new Padding(0, 3, 0, 3)
+            };
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48F));
+            row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52F));
+
+            var lbl = new Label
+            {
+                Text = labelText,
+                AutoSize = true,
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleLeft,
+                Margin = new Padding(2, 0, 4, 0)
+            };
+            row.Controls.Add(lbl, 0, 0);
+            row.Controls.Add(combo, 1, 0);
+            return row;
+        }
+
+        private void PositionForm()
+        {
+            var main = Program.settingsForm;
+            var area = Screen.FromControl(main).WorkingArea;
+            int x = main.Left - Width - 10;
+            if (x < area.Left + 8) x = Math.Max(area.Left + 8, (area.Width - Width) / 2);
+            int y = Math.Clamp(main.Bottom - Height, area.Top + 8, Math.Max(area.Top + 8, area.Bottom - Height - 8));
+            Location = new Point(x, y);
+        }
+
+        private void LoadValues()
+        {
+            _loading = true;
+            var cfg = TuningConfig.Current;
+
+            _chkOvershoot.Checked = cfg.Optimizer.AntiOvershootEnabled;
+            _chkAutoLearning.Checked = cfg.Optimizer.AutoTdpLearningEnabled;
+            _chkGameProfiles.Checked = cfg.Optimizer.GameProfilesEnabled;
+
+            int curMhz = PowerNative.GetCPUMaxFreq();
+            int selectedIdx = 0;
+            for (int i = 0; i < _comboCpuMax.Items.Count; i++)
+            {
+                if (_comboCpuMax.Items[i] is KeyValuePair<int, string> kv && kv.Key == curMhz)
+                {
+                    selectedIdx = i;
+                    break;
+                }
+            }
+            _comboCpuMax.SelectedIndex = selectedIdx;
+
+            _chkFseDetection.Checked = cfg.AllyAuto.EnableFseDetection;
+            _chkAllyNav.Checked = cfg.Ui.AllyNavEnabled;
+            _chkNoActivate.Checked = cfg.Ui.NoActivateWindow;
+
+            _comboTheme.SelectedItem = string.Equals(cfg.Ui.ThemePreset, "stock", StringComparison.OrdinalIgnoreCase) ? "stock" : "violet";
+            int bIdx = _comboBrightnessMode.Items.IndexOf(cfg.Aura.AllyBrightnessMode?.ToLowerInvariant() ?? "default");
+            _comboBrightnessMode.SelectedIndex = bIdx >= 0 ? bIdx : 0;
+
+            _chkApiEnabled.Text = $"API HTTP local (127.0.0.1:{cfg.Api.Port})";
+            _chkApiEnabled.Checked = cfg.Api.Enabled;
+            _chkMcpEnabled.Checked = cfg.Api.EnableMcp;
+
+            RefreshStatus();
+            _loading = false;
+        }
+
+        private void RefreshStatus()
+        {
+            string activeProf = string.IsNullOrEmpty(PowerOptimizer.ActiveGameProfile) ? "ninguno" : PowerOptimizer.ActiveGameProfile;
+            int learnedCount = AutoTdpLearning.GetSnapshot().Count;
+            _lblStatus.Text = $"Perfil: {activeProf}  ·  Overshoots: {PowerOptimizer.OvershootRecoveries}  ·  Aprendidos: {learnedCount}";
+            _lblStatus.ForeColor = colorGray;
+        }
+
+        private void WireEvents()
+        {
+            _chkOvershoot.CheckedChanged += (_, _) => SaveFromUi();
+            _chkAutoLearning.CheckedChanged += (_, _) => SaveFromUi();
+            _chkGameProfiles.CheckedChanged += (_, _) => SaveFromUi();
+            _chkFseDetection.CheckedChanged += (_, _) => SaveFromUi();
+            _chkAllyNav.CheckedChanged += (_, _) => SaveFromUi();
+            _chkNoActivate.CheckedChanged += (_, _) => SaveFromUi();
+            _chkApiEnabled.CheckedChanged += (_, _) => SaveFromUi();
+            _chkMcpEnabled.CheckedChanged += (_, _) => SaveFromUi();
+
+            _btnClearLearning.Click += (_, _) =>
+            {
+                AutoTdpLearning.Clear();
+                RefreshStatus();
+            };
+
+            _comboCpuMax.SelectedIndexChanged += (_, _) =>
+            {
+                if (_loading) return;
+                if (_comboCpuMax.SelectedItem is KeyValuePair<int, string> kv)
+                    PowerNative.SetCPUMaxFreq(kv.Key);
+            };
+
+            _comboTheme.SelectedIndexChanged += (_, _) =>
+            {
+                if (_loading) return;
+                SaveFromUi();
+            };
+
+            _comboBrightnessMode.SelectedIndexChanged += (_, _) =>
+            {
+                if (_loading) return;
+                SaveFromUi();
+                Aura.ApplyBrightness(InputDispatcher.GetBacklight(), "TuningUI");
+            };
+        }
+
+        private void SaveFromUi()
+        {
+            if (_loading) return;
+            var cfg = TuningConfig.Current;
+
+            cfg.Optimizer.AntiOvershootEnabled = _chkOvershoot.Checked;
+            cfg.Optimizer.AutoTdpLearningEnabled = _chkAutoLearning.Checked;
+            cfg.Optimizer.GameProfilesEnabled = _chkGameProfiles.Checked;
+
+            cfg.AllyAuto.EnableFseDetection = _chkFseDetection.Checked;
+            cfg.Ui.AllyNavEnabled = _chkAllyNav.Checked;
+            cfg.Ui.NoActivateWindow = _chkNoActivate.Checked;
+
+            cfg.Ui.ThemePreset = _comboTheme.SelectedItem?.ToString() ?? "violet";
+            cfg.Aura.AllyBrightnessMode = _comboBrightnessMode.SelectedItem?.ToString() ?? "default";
+
+            cfg.Api.Enabled = _chkApiEnabled.Checked;
+            cfg.Api.EnableMcp = _chkMcpEnabled.Checked;
+
+            TuningConfig.Save(cfg);
+            RefreshStatus();
+        }
+    }
+}

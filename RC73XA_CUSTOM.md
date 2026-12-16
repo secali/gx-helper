@@ -39,6 +39,7 @@ Documentación de todos los cambios, correcciones y herramientas añadidas sobre
 | **Detección de *Dynamic Lighting* en `RC73XA`** | `app/AppConfig.cs` | Incluye `IsXboxAlly()` en `IsDynamicLighting()` para detectar Windows 11 Dynamic Lighting en 26H2. |
 | **Icono violeta/índigo personalizado** | `app/Resources/standard.ico`, `app/favicon.ico` | Desplaza el matiz azul original hacia violeta para distinguir visualmente esta compilación personalizada de la oficial. |
 | **UX/UI moderna Windows 11 + paleta violeta** | `app/UI/RForm.cs`, `app/UI/ControlHelper.cs`, `app/UI/RButton.cs`, `app/Settings.cs`, `app/Program.cs` | Esquema oscuro refinado con acento violeta (`#866EF8`) a juego con el icono, esquinas redondeadas DWM de Windows 11, borde sutil violeta y barra de ayuda de mando (`D-Pad / A / B`). |
+| **Ventana minimalista `RC73XA Tuning`** | `app/TuningForm.cs`, `app/Settings.cs` | Botón `Tuning` en el pie de la ventana principal y en el menú de bandeja para activar/ajustar en vivo Anti-Overshoot, AutoTDP Learning, Perfiles por juego, CPU Max MHz, Xbox FSE, Navegación mando, Tema (`violet`/`stock`), Brillo aros (`#6367`) y API/MCP. |
 
 ---
 
