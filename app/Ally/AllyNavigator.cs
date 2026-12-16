@@ -12,6 +12,7 @@ namespace GHelper.Ally
         private readonly List<RButton> _list = new();
         private RButton? _sel;
         private bool _layoutLocked;
+        private bool _navActive;
 
         public AllyNavigator(SettingsForm form, AllyControl control)
         {
@@ -20,6 +21,7 @@ namespace GHelper.Ally
             _form.Resize += (s, e) => Reposition();
             _form.Move += (s, e) => Reposition();
             _form.VisibleChanged += (s, e) => { if (_form.Visible) Start(); else Stop(); };
+            _form.Deactivate += (s, e) => { if (!TuningConfig.Current.Ui.NoActivateWindow) ClearFocus(); };
             TuningConfig.OnChanged += OnTuningChanged;
         }
 
@@ -58,38 +60,65 @@ namespace GHelper.Ally
         private void Start()
         {
             if (!TuningConfig.Current.Ui.AllyNavEnabled) return;
-            if (_hook is not null) return;
-            _control.EnterNavMode();
-            _hook = new KeyboardHook();
-            _hook.KeyPressed += OnKey;
-            _hook.RegisterHotKey(global::ModifierKeys.None, Keys.Up);
-            _hook.RegisterHotKey(global::ModifierKeys.None, Keys.Down);
-            _hook.RegisterHotKey(global::ModifierKeys.None, Keys.Left);
-            _hook.RegisterHotKey(global::ModifierKeys.None, Keys.Right);
-            _hook.RegisterHotKey(global::ModifierKeys.None, Keys.Enter);
-            _hook.RegisterHotKey(global::ModifierKeys.None, Keys.Escape);
+            if (!_navActive)
+            {
+                _navActive = true;
+                _control.EnterNavMode();
+            }
+
+            if (TuningConfig.Current.Ui.NoActivateWindow && _hook is null)
+            {
+                _hook = new KeyboardHook();
+                _hook.KeyPressed += OnKey;
+                _hook.RegisterHotKey(global::ModifierKeys.None, Keys.Up);
+                _hook.RegisterHotKey(global::ModifierKeys.None, Keys.Down);
+                _hook.RegisterHotKey(global::ModifierKeys.None, Keys.Left);
+                _hook.RegisterHotKey(global::ModifierKeys.None, Keys.Right);
+                _hook.RegisterHotKey(global::ModifierKeys.None, Keys.Enter);
+                _hook.RegisterHotKey(global::ModifierKeys.None, Keys.Escape);
+            }
+            else if (!TuningConfig.Current.Ui.NoActivateWindow && _hook is not null)
+            {
+                _hook.Dispose();
+                _hook = null;
+            }
         }
 
         private void Stop()
         {
-            if (_hook is null) return;
-            _hook.Dispose();
-            _hook = null;
+            if (_hook is not null)
+            {
+                _hook.Dispose();
+                _hook = null;
+            }
             ClearFocus();
-            _control.LeaveNavMode();
+            if (_navActive)
+            {
+                _navActive = false;
+                _control.LeaveNavMode();
+            }
+        }
+
+        public bool HandleKey(Keys key)
+        {
+            if (!TuningConfig.Current.Ui.AllyNavEnabled) return false;
+            switch (key)
+            {
+                case Keys.Up: Move(0, -1); return true;
+                case Keys.Down: Move(0, 1); return true;
+                case Keys.Left: Move(-1, 0); return true;
+                case Keys.Right: Move(1, 0); return true;
+                case Keys.Enter:
+                    if (_sel is not null) { _sel.PerformClick(); return true; }
+                    return false;
+                case Keys.Escape: _form.Hide(); return true;
+                default: return false;
+            }
         }
 
         private void OnKey(object? sender, KeyPressedEventArgs e)
         {
-            switch (e.Key)
-            {
-                case Keys.Up: Move(0, -1); break;
-                case Keys.Down: Move(0, 1); break;
-                case Keys.Left: Move(-1, 0); break;
-                case Keys.Right: Move(1, 0); break;
-                case Keys.Enter: _sel?.PerformClick(); break;
-                case Keys.Escape: _form.Hide(); break;
-            }
+            HandleKey(e.Key);
         }
 
         private void Move(int dx, int dy)

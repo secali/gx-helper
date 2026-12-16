@@ -37,8 +37,6 @@ namespace GHelper
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
             AutoScaleMode = AutoScaleMode.Dpi;
-            AutoSize = true;
-            AutoSizeMode = AutoSizeMode.GrowAndShrink;
             TopMost = Program.settingsForm.TopMost;
             Padding = new Padding(12);
 
@@ -47,8 +45,7 @@ namespace GHelper
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 ColumnCount = 1,
-                Dock = DockStyle.Top,
-                MinimumSize = new Size(340, 0)
+                Dock = DockStyle.Top
             };
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
 
@@ -173,6 +170,16 @@ namespace GHelper
 
             InitTheme(true);
             LoadValues();
+
+            float dpiScale = DeviceDpi / 96f;
+            int targetWidth = (int)Math.Round(390 * dpiScale);
+            ClientSize = new Size(targetWidth, 100);
+            root.Width = ClientSize.Width - Padding.Horizontal;
+            _lblStatus.MaximumSize = new Size(Math.Max(200, root.Width - 4), 0);
+            PerformLayout();
+            int neededHeight = root.GetPreferredSize(new Size(root.Width, 0)).Height + Padding.Vertical + (int)Math.Round(12 * dpiScale);
+            ClientSize = new Size(targetWidth, neededHeight);
+
             WireEvents();
             Shown += (_, _) => PositionForm();
         }
@@ -180,6 +187,7 @@ namespace GHelper
         private static Label SectionLabel(string text) => new()
         {
             Text = text,
+            UseMnemonic = false,
             AutoSize = true,
             Font = new Font("Segoe UI", 9F, FontStyle.Bold),
             ForeColor = colorStandard,

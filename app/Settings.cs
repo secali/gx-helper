@@ -81,6 +81,13 @@ namespace GHelper
         private Label? labelNavHint;
         private RButton? buttonTuning;
 
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (allyNavigator is not null && !TuningConfig.Current.Ui.NoActivateWindow && allyNavigator.HandleKey(keyData))
+                return true;
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
         public SettingsForm()
         {
 
@@ -1901,8 +1908,10 @@ namespace GHelper
             tableButtons.Controls.Clear();
             tableButtons.ColumnStyles.Clear();
             tableButtons.ColumnCount = 4;
-            for (int i = 0; i < 4; i++)
-                tableButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
+            tableButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
+            tableButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22F));
+            tableButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 36F));
+            tableButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22F));
             tableButtons.Controls.Add(buttonTuning, 0, 0);
             tableButtons.Controls.Add(buttonDonate, 1, 0);
             tableButtons.Controls.Add(buttonUpdates, 2, 0);
