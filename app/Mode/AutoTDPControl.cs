@@ -219,7 +219,7 @@ namespace GHelper.Mode
             Logger.WriteLine($"FPS Limit {fpsLimit}: {result}");
 
             settings.VisualiseFPSLimit(fpsLimit);
-            if (toast) Program.toast.RunToast("FPS Limit " + ((fpsLimit > 0 && fpsLimit <= 120) ? fpsLimit : "OFF"));
+            if (toast) Program.toast.RunToast("Límite FPS: " + ((fpsLimit > 0 && fpsLimit <= 120) ? fpsLimit : "No"));
         }
     }
 }

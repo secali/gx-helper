@@ -1069,7 +1069,7 @@ namespace GHelper
             checkXbox.Padding = new Padding(16, 6, 16, 6);
             checkXbox.Size = new Size(240, 48);
             checkXbox.TabIndex = 58;
-            checkXbox.Text = "Xbox Experience";
+            checkXbox.Text = "Experiencia Xbox";
             checkXbox.UseVisualStyleBackColor = false;
             // 
             // pictureBox5

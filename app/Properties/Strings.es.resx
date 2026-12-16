@@ -1124,4 +1124,7 @@ calienten el portátil dormido y agoten la batería.</value>
   <data name="AmbientBacklight" xml:space="preserve">
     <value>Sensor de luz ambiental</value>
   </data>
+  <data name="TrayIconMode" xml:space="preserve">
+    <value>Icono según modo de rendimiento</value>
+  </data>
 </root>

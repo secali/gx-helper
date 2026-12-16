@@ -69,23 +69,23 @@ namespace GHelper
             ButtonBinding("x", "X", buttonX);
             ButtonBinding("y", "Y", buttonY);
 
-            ButtonBinding("du", "DPad Up", buttonDPU);
-            ButtonBinding("dd", "DPad Down", buttonDPD);
+            ButtonBinding("du", "Cruceta Arriba", buttonDPU);
+            ButtonBinding("dd", "Cruceta Abajo", buttonDPD);
 
-            ButtonBinding("dl", "DPad Left", buttonDPL);
-            ButtonBinding("dr", "DPad Right", buttonDPR);
+            ButtonBinding("dl", "Cruceta Izquierda", buttonDPL);
+            ButtonBinding("dr", "Cruceta Derecha", buttonDPR);
 
-            ButtonBinding("rt", "Right Trigger", buttonRT);
-            ButtonBinding("lt", "Left Trigger", buttonLT);
+            ButtonBinding("rt", "Gatillo Derecho", buttonRT);
+            ButtonBinding("lt", "Gatillo Izquierdo", buttonLT);
 
-            ButtonBinding("rb", "Right Bumper", buttonRB);
-            ButtonBinding("lb", "Left Bumper", buttonLB);
+            ButtonBinding("rb", "Botón RB", buttonRB);
+            ButtonBinding("lb", "Botón LB", buttonLB);
 
-            ButtonBinding("rs", "Right Stick", buttonRS);
-            ButtonBinding("ls", "Left Stick", buttonLS);
+            ButtonBinding("rs", "Stick Derecho", buttonRS);
+            ButtonBinding("ls", "Stick Izquierdo", buttonLS);
 
-            ButtonBinding("vb", "View", buttonView);
-            ButtonBinding("mb", "Menu", buttonMenu);
+            ButtonBinding("vb", "Vista", buttonView);
+            ButtonBinding("mb", "Menú", buttonMenu);
 
             ComboBinding(comboPrimary);
             ComboBinding(comboSecondary);
@@ -203,9 +203,9 @@ namespace GHelper
             combo.DropDownStyle = ComboBoxStyle.DropDownList;
             combo.DisplayMember = "Value";
             combo.ValueMember = "Key";
-            combo.Items.Add(new KeyValuePair<string, string>("", "All Modes"));
-            combo.Items.Add(new KeyValuePair<string, string>("_gamepad", "Gamepad"));
-            combo.Items.Add(new KeyValuePair<string, string>("_mouse", "Mouse"));
+            combo.Items.Add(new KeyValuePair<string, string>("", "Todos los modos"));
+            combo.Items.Add(new KeyValuePair<string, string>("_gamepad", "Mando"));
+            combo.Items.Add(new KeyValuePair<string, string>("_mouse", "Ratón"));
             combo.SelectedIndex = 0;
             combo.SelectedValueChanged += ScopeSelectedValueChanged;
         }

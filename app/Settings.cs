@@ -671,13 +671,13 @@ namespace GHelper
             switch (mode)
             {
                 case ControllerMode.Gamepad:
-                    buttonControllerMode.Text = "Gamepad";
+                    buttonControllerMode.Text = "Mando";
                     break;
                 case ControllerMode.Mouse:
-                    buttonControllerMode.Text = "Mouse";
+                    buttonControllerMode.Text = "Ratón";
                     break;
                 case ControllerMode.Skip:
-                    buttonControllerMode.Text = "Skip";
+                    buttonControllerMode.Text = "Omitir";
                     break;
                 default:
                     buttonControllerMode.Text = "Auto";
@@ -694,7 +694,7 @@ namespace GHelper
         public void VisualiseFPSLimit(int limit)
         {
             if (InvokeRequired) { Invoke(() => VisualiseFPSLimit(limit)); return; }
-            buttonFPS.Text = "FPS Limit " + ((limit > 0 && limit <= 120) ? limit : "OFF");
+            buttonFPS.Text = "Límite FPS: " + ((limit > 0 && limit <= 120) ? limit : "No");
         }
 
         public void VisualiseAutoTDP(bool status)
@@ -1000,7 +1000,7 @@ namespace GHelper
             menuOverlayGameOnly.Enabled = AppConfig.IsOverlay();
             contextMenuStrip.Items.Add(menuOverlayGameOnly);
 
-            var menuTuning = new ToolStripMenuItem("Tuning RC73XA");
+            var menuTuning = new ToolStripMenuItem("Ajustes RC73XA");
             menuTuning.Click += (sender, args) => TuningToggle();
             menuTuning.Margin = padding;
             contextMenuStrip.Items.Add(menuTuning);
@@ -1889,7 +1889,7 @@ namespace GHelper
 
             buttonTuning = new RButton
             {
-                Text = "Tuning",
+                Text = "Ajustes",
                 Secondary = true,
                 BorderRadius = 2,
                 Dock = DockStyle.Top,

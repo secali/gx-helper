@@ -262,7 +262,7 @@ namespace GHelper.Mode
                     if (cpuResult != 1 || gpuResult != 1)
                     {
                         Program.acpi.DeviceSet(AsusACPI.PerformanceMode, Modes.GetCurrentBase(), "Reset Mode");
-                        settings.LabelFansResult("Model doesn't support custom fan curves");
+                        settings.LabelFansResult("Este modelo no admite curvas de ventilador personalizadas");
                     }
                 }
                 else

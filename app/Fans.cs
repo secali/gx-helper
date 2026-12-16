@@ -1354,7 +1354,7 @@ namespace GHelper
             bool applyFans = AppConfig.IsApplyFans();
 
             checkApplyFans.Checked = applyFans || autoFans;
-            labelFansResult.Text = autoFans ? "Fan curve is required for power limits to work" : "";
+            labelFansResult.Text = autoFans ? "Se requiere curva de ventilador para aplicar límites de potencia" : "";
             labelFansResult.Visible = autoFans;
             labelFansResult.ForeColor = autoFans ? colorGray : colorTurbo;
 

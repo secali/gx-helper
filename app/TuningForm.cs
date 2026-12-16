@@ -36,7 +36,7 @@ namespace GHelper
 
         public TuningForm()
         {
-            Text = "RC73XA Tuning";
+            Text = "Ajustes RC73XA";
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             MinimizeBox = false;
@@ -57,7 +57,7 @@ namespace GHelper
 
             // 1. Optimizador
             root.Controls.Add(SectionLabel("Optimizador"));
-            _chkOvershoot = MakeCheck("TDP Anti-Overshoot (EC/SMU)");
+            _chkOvershoot = MakeCheck("Control anti-exceso TDP (EC/SMU)");
             root.Controls.Add(_chkOvershoot);
 
             var learnRow = new TableLayoutPanel
@@ -292,7 +292,7 @@ namespace GHelper
         {
             string activeProf = string.IsNullOrEmpty(PowerOptimizer.ActiveGameProfile) ? "ninguno" : PowerOptimizer.ActiveGameProfile;
             int learnedCount = AutoTdpLearning.GetSnapshot().Count;
-            _lblStatus.Text = $"Perfil: {activeProf}  ·  Overshoots: {PowerOptimizer.OvershootRecoveries}  ·  Aprendidos: {learnedCount}";
+            _lblStatus.Text = $"Perfil: {activeProf}  ·  Correcciones TDP: {PowerOptimizer.OvershootRecoveries}  ·  Aprendidos: {learnedCount}";
             _lblStatus.ForeColor = colorGray;
         }
 
