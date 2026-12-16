@@ -28,6 +28,7 @@ namespace GHelper
 
         public GPUModeControl gpuControl;
         public AllyControl allyControl;
+        public AutoTDPControl autoTDPControl;
         AutoUpdateControl updateControl;
 
         AsusMouseSettings? mouseSettings;
@@ -74,6 +75,8 @@ namespace GHelper
             }
         }
 
+        public Ally.AllyNavigator? allyNavigator;
+
         public SettingsForm()
         {
 
@@ -84,6 +87,7 @@ namespace GHelper
             updateControl = new AutoUpdateControl(this);
             matrixControl = new AniMatrixControl(this);
             allyControl = new AllyControl(this);
+            autoTDPControl = new AutoTDPControl(this);
 
             buttonSilent.Text = Properties.Strings.Silent;
             buttonBalanced.Text = Properties.Strings.Balanced;
@@ -294,13 +298,15 @@ namespace GHelper
             buttonKeyboard.SizeChanged += (s, e) => AlignFnLock();
             AlignFnLock();
 
-            if (AppConfig.IsAlly()) tableScreen.ColumnCount = 3;
+            if (AutoTDPControl.isAutoTDP) tableScreen.ColumnCount = 3;
 
             buttonAutoTDP.Click += ButtonAutoTDP_Click;
             buttonAutoTDP.BorderColor = colorTurbo;
 
             Text = "G-Helper " + (ProcessHelper.IsUserAdministrator() ? "—" : "-") + " " + AppConfig.GetModelShort();
             TopMost = AppConfig.Is("topmost");
+
+            if (AppConfig.IsAlly()) allyNavigator = new Ally.AllyNavigator(this, allyControl);
 
             //This will auto position the window again when it resizes. Might mess with position if people drag the window somewhere else.
             this.Resize += SettingsForm_Resize;
@@ -378,7 +384,7 @@ namespace GHelper
 
         private void ButtonAutoTDP_Click(object? sender, EventArgs e)
         {
-            allyControl.ToggleAutoTDP();
+            autoTDPControl.ToggleAutoTDP();
         }
 
         private void LabelCharge_Click(object? sender, EventArgs e)
@@ -597,7 +603,7 @@ namespace GHelper
 
         private void ButtonFPS_Click(object? sender, EventArgs e)
         {
-            allyControl.ToggleFPSLimit();
+            autoTDPControl.ToggleFPSLimit();
         }
 
         private void ButtonBacklight_Click(object? sender, EventArgs e)
@@ -618,9 +624,15 @@ namespace GHelper
             panelAlly.Visible = true;
             panelKeyboardTitle.Visible = false;
             panelKeyboard.Padding = new Padding(panelKeyboard.Padding.Left, 0, panelKeyboard.Padding.Right, panelKeyboard.Padding.Bottom);
+        }
+
+        public void VisualiseAutoTDPPanel()
+        {
+            if (InvokeRequired) { Invoke(() => VisualiseAutoTDPPanel()); return; }
 
             buttonOverlayAlly.Text = Properties.Strings.Overlay;
             buttonOverlayAlly.Activated = AppConfig.IsOverlay();
+            buttonOverlay.Visible = false;
 
             tableAMD.Visible = true;
         }
@@ -1936,7 +1948,8 @@ namespace GHelper
 
             SetContextMenu();
 
-            panelGPU.Visible = gpuExists;
+            tableGPU.Visible = gpuExists;
+            panelGPU.Visible = gpuExists || AutoTDPControl.isAutoTDP;
 
         }
 
@@ -1966,7 +1979,7 @@ namespace GHelper
                 toolTip.SetToolTip(pictureGPU, GPUModeControl.gpuError);
             }
 
-            if (AppConfig.IsAlly())
+            if (AutoTDPControl.isAutoTDP)
             {
                 tableGPU.Visible = false;
                 labelGPU.Text = "GPU";

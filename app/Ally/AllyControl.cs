@@ -37,7 +37,7 @@ namespace GHelper.Ally
     public class AllyControl
     {
         static System.Timers.Timer timer = default!;
-        static AmdGpuControl amdControl = new AmdGpuControl();
+        static AmdGpuControl amdControl => AutoTDPControl.amdControl;
 
         SettingsForm settings;
 
@@ -94,18 +94,6 @@ namespace GHelper.Ally
             LastForegroundApp = procName;
             return match;
         }
-
-        static int _upCount = 0;
-        static int _downCount = 0;
-
-        static int tdpMin = 6;
-        static int tdpStable = tdpMin;
-        static int tdpCurrent = -1;
-
-        static bool autoTDP = false;
-
-        static int fpsLimit = -1;
-
 
         public const string BindA = "01-01";
         public const string BindB = "01-02";
@@ -372,116 +360,33 @@ namespace GHelper.Ally
             }
         }
 
-        private int GetMaxTDP()
-        {
-            int tdp = AppConfig.GetMode("limit_total");
-            if (tdp > 0) return tdp;
-            switch (Modes.GetCurrentBase())
-            {
-                case 1:
-                    return 25;
-                case 2:
-                    return 10;
-                default:
-                    return 15;
-            }
-        }
-
-        private int GetTDP()
-        {
-            if (tdpCurrent < 0) tdpCurrent = GetMaxTDP();
-            return tdpCurrent;
-        }
-
-        private void SetTDP(int tdp, string log)
-        {
-            if (tdp < tdpStable) tdp = tdpStable;
-
-            int max = GetMaxTDP();
-            if (tdp > max) tdp = max;
-
-            if (tdp == tdpCurrent) return;
-            if (!autoTDP) return;
-
-            Program.acpi.DeviceSet(AsusACPI.PPT_APUA0, tdp, log);
-            Program.acpi.DeviceSet(AsusACPI.PPT_APUA3, tdp, null);
-            Program.acpi.DeviceSet(AsusACPI.PPT_APUC1, tdp, null);
-
-            tdpCurrent = tdp;
-        }
-
         private void Timer_Elapsed(object? sender, System.Timers.ElapsedEventArgs e)
         {
-            if (!autoTDP && _mode != ControllerMode.Auto) return;
+            if (_mode != ControllerMode.Auto) return;
 
             float fps = amdControl.GetFPS();
             int? usage = 0;
 
-            if (autoTDP && fpsLimit > 0 && fpsLimit <= 120)
+            if (fps > 0) usage = amdControl.GetiGpuUse();
+            LastFps = fps;
+            LastGpuUsage = usage ?? 0;
+
+            var cfg = TuningConfig.Current.AllyAuto;
+            bool wantGamepad = IsForegroundGamepadApp()
+                || (_applyMode == ControllerMode.Gamepad ? (fps > 0 && usage > cfg.StayGpuUsage) : (fps > 0 && usage > cfg.EnterGpuUsage));
+
+            ControllerMode newMode = wantGamepad ? ControllerMode.Gamepad : ControllerMode.Mouse;
+
+            if (_applyMode != newMode) _autoCount++;
+            else _autoCount = 0;
+
+            int threshold = (newMode == ControllerMode.Gamepad) ? Math.Max(1, cfg.TicksToGamepad) : Math.Max(1, cfg.TicksToMouse);
+            if (_autoCount >= threshold)
             {
-                int power = amdControl.GetiGpuPower();
-                //Debug.WriteLine($"{power}: {fps}");
-
-                if (fps <= Math.Min(fpsLimit * 0.9, fpsLimit - 4)) _upCount++;
-                else _upCount = 0;
-
-                if (fps >= Math.Min(fpsLimit * 0.95, fpsLimit - 2)) _downCount++;
-                else _downCount = 0;
-
-                var tdp = GetTDP();
-                if (_upCount >= 1)
-                {
-                    _downCount = 0;
-                    _upCount = 0;
-                    SetTDP(tdp + 1, $"AutoTDP+ [{power}]{fps}");
-                }
-
-                if (_downCount >= 8 && power < tdp)
-                {
-                    _upCount = 0;
-                    _downCount--;
-                    SetTDP(tdp - 1, $"AutoTDP- [{power}]{fps}");
-                }
+                _autoCount = 0;
+                ApplyMode(newMode);
+                Logger.WriteLine($"Controller Mode (FPS={fps}, USAGE={usage}%): {newMode}");
             }
-
-            if (_mode == ControllerMode.Auto)
-            {
-                if (fps > 0) usage = amdControl.GetiGpuUse();
-                LastFps = fps;
-                LastGpuUsage = usage ?? 0;
-
-                var cfg = TuningConfig.Current.AllyAuto;
-                bool wantGamepad = IsForegroundGamepadApp()
-                    || (_applyMode == ControllerMode.Gamepad ? (fps > 0 && usage > cfg.StayGpuUsage) : (fps > 0 && usage > cfg.EnterGpuUsage));
-
-                ControllerMode newMode = wantGamepad ? ControllerMode.Gamepad : ControllerMode.Mouse;
-
-                if (_applyMode != newMode) _autoCount++;
-                else _autoCount = 0;
-
-                int threshold = (newMode == ControllerMode.Gamepad) ? Math.Max(1, cfg.TicksToGamepad) : Math.Max(1, cfg.TicksToMouse);
-                if (_autoCount >= threshold)
-                {
-                    _autoCount = 0;
-                    ApplyMode(newMode);
-                    Logger.WriteLine($"Controller Mode (FPS={fps}, USAGE={usage}%): {newMode}");
-                }
-            }
-
-        }
-
-        public void ToggleAutoTDP()
-        {
-            autoTDP = !autoTDP;
-            tdpCurrent = -1;
-
-            if (!autoTDP)
-            {
-                Program.modeControl.SetPerformanceMode();
-            }
-
-            settings.VisualiseAutoTDP(autoTDP);
-
         }
 
         public void Init()
@@ -492,50 +397,6 @@ namespace GHelper.Ally
             SetMode((ControllerMode)AppConfig.Get("controller_mode", (int)ControllerMode.Auto), true);
 
             settings.VisualiseBacklight(InputDispatcher.GetBacklight());
-
-            fpsLimit = amdControl.GetFPSLimit();
-            settings.VisualiseFPSLimit(fpsLimit);
-        }
-
-        public void ToggleFPSLimit(bool toast = false)
-        {
-            switch (fpsLimit)
-            {
-                case 30:
-                    fpsLimit = 40;
-                    break;
-                case 40:
-                    fpsLimit = 45;
-                    break;
-                case 45:
-                    fpsLimit = 50;
-                    break;
-                case 50:
-                    fpsLimit = 60;
-                    break;
-                case 60:
-                    fpsLimit = 75;
-                    break;
-                case 75:
-                    fpsLimit = 90;
-                    break;
-                case 90:
-                    fpsLimit = 120;
-                    break;
-                case 120:
-                    fpsLimit = 240;
-                    break;
-                default:
-                    fpsLimit = 30;
-                    break;
-            }
-
-            int result = amdControl.SetFPSLimit(fpsLimit);
-            Logger.WriteLine($"FPS Limit {fpsLimit}: {result}");
-
-            settings.VisualiseFPSLimit(fpsLimit);
-            if (toast) Program.toast.RunToast("FPS Limit " + ((fpsLimit > 0 && fpsLimit <= 120) ? fpsLimit : "OFF"));
-
         }
 
 
@@ -888,6 +749,23 @@ namespace GHelper.Ally
                     SetMode(ControllerMode.Auto);
                     break;
             }
+        }
+
+        private static ControllerMode? _navSavedMode;
+
+        public void EnterNavMode()
+        {
+            if (!AppConfig.IsAlly() || _navSavedMode is not null) return;
+            _navSavedMode = _mode;
+            SetMode(ControllerMode.Mouse);
+        }
+
+        public void LeaveNavMode()
+        {
+            if (_navSavedMode is null) return;
+            var saved = _navSavedMode.Value;
+            _navSavedMode = null;
+            SetMode(saved);
         }
 
     }

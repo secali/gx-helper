@@ -16,6 +16,9 @@ namespace GHelper.Helpers
 
         [JsonPropertyName("ui")]
         public UiSettings Ui { get; set; } = new();
+
+        [JsonPropertyName("auto_tdp")]
+        public AutoTdpSettings AutoTdp { get; set; } = new();
     }
 
     public sealed class ApiSettings
@@ -73,6 +76,27 @@ namespace GHelper.Helpers
     {
         [JsonPropertyName("no_activate_window")]
         public bool NoActivateWindow { get; set; } = false;
+
+        [JsonPropertyName("ally_nav_enabled")]
+        public bool AllyNavEnabled { get; set; } = true;
+
+        [JsonPropertyName("ally_nav_dock_fullscreen")]
+        public bool AllyNavDockFullscreen { get; set; } = false;
+    }
+
+    public sealed class AutoTdpSettings
+    {
+        [JsonPropertyName("min_tdp")]
+        public int MinTdp { get; set; } = 6;
+
+        [JsonPropertyName("up_ticks")]
+        public int UpTicks { get; set; } = 1;
+
+        [JsonPropertyName("down_ticks")]
+        public int DownTicks { get; set; } = 8;
+
+        [JsonPropertyName("step_watts")]
+        public int StepWatts { get; set; } = 0;
     }
 
     public static class TuningConfig
@@ -181,6 +205,10 @@ namespace GHelper.Helpers
             if (string.IsNullOrWhiteSpace(data.Aura.AllyBrightnessMode))
                 data.Aura.AllyBrightnessMode = "default";
             data.Ui ??= new UiSettings();
+            data.AutoTdp ??= new AutoTdpSettings();
+            data.AutoTdp.MinTdp = Math.Max(5, data.AutoTdp.MinTdp);
+            data.AutoTdp.UpTicks = Math.Max(1, data.AutoTdp.UpTicks);
+            data.AutoTdp.DownTicks = Math.Max(1, data.AutoTdp.DownTicks);
         }
 
         public static void Stop()
