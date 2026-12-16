@@ -22,6 +22,10 @@ namespace GHelper
 
         const string EMPTY = "--------------";
 
+        private Panel? _panelGeneralTab;
+        private Panel? _panelTuningTab;
+        private RButton? _btnTabGeneral;
+        private RButton? _btnTabTuning;
         private RCheckBox? _chkOvershoot;
         private RCheckBox? _chkAutoLearning;
         private RButton? _btnClearLearning;
@@ -356,14 +360,7 @@ namespace GHelper
             }
 
 
-            InitRc73xaTuningUi();
-
             InitTheme();
-            foreach (var lbl in _tuningSectionLabels)
-                lbl.ForeColor = colorStandard;
-            if (_lblTuningStatus is not null)
-                _lblTuningStatus.ForeColor = colorGray;
-
             Shown += Keyboard_Shown;
 
             comboKeyboardSpeed.DropDownStyle = ComboBoxStyle.DropDownList;
@@ -546,6 +543,12 @@ namespace GHelper
 
             InitACPITesting();
 
+            InitRc73xaTuningUi();
+            InitTheme();
+            foreach (var lbl in _tuningSectionLabels)
+                lbl.ForeColor = colorStandard;
+            if (_lblTuningStatus is not null)
+                _lblTuningStatus.ForeColor = colorGray;
         }
 
         private void CheckKeystoneSoundCheckedChanged(object? sender, EventArgs e)
@@ -1035,30 +1038,62 @@ namespace GHelper
         {
             float scale = DeviceDpi / 96f;
 
-            var panelTuningHeader = new Panel
+            _panelGeneralTab = new Panel
             {
                 AutoSize = true,
-                BackColor = panelSettingsHeader.BackColor,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Dock = DockStyle.Top
+            };
+
+            var existing = Controls.Cast<Control>().ToList();
+            Controls.Clear();
+            foreach (var c in existing)
+                _panelGeneralTab.Controls.Add(c);
+
+            var panelTabs = new TableLayoutPanel
+            {
                 Dock = DockStyle.Top,
-                Padding = panelSettingsHeader.Padding
+                Height = (int)(36 * scale),
+                ColumnCount = 2,
+                Margin = new Padding(0, 0, 0, (int)(8 * scale)),
+                Padding = new Padding(0, 0, 0, (int)(6 * scale))
             };
+            panelTabs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            panelTabs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
 
-            var lblHeader = new Label
+            _btnTabGeneral = new RButton
             {
-                AutoSize = true,
-                Font = labelSettings.Font,
-                Location = labelSettings.Location,
-                Text = "Ajustes RC73XA",
-                UseMnemonic = false
+                Text = "General",
+                Secondary = true,
+                BorderRadius = 4,
+                BorderColor = colorStandard,
+                Activated = true,
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0, 0, (int)(4 * scale), 0)
             };
-            panelTuningHeader.Controls.Add(lblHeader);
+            _btnTabTuning = new RButton
+            {
+                Text = "Ajustes RC73XA",
+                Secondary = true,
+                BorderRadius = 4,
+                BorderColor = colorStandard,
+                Activated = false,
+                Dock = DockStyle.Fill,
+                Margin = new Padding((int)(4 * scale), 0, 0, 0)
+            };
+            _btnTabGeneral.Click += (_, _) => ShowTab(0);
+            _btnTabTuning.Click += (_, _) => ShowTab(1);
 
-            var panelTuning = new Panel
+            panelTabs.Controls.Add(_btnTabGeneral, 0, 0);
+            panelTabs.Controls.Add(_btnTabTuning, 1, 0);
+
+            _panelTuningTab = new Panel
             {
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 Dock = DockStyle.Top,
-                Padding = new Padding((int)(21 * scale), (int)(8 * scale), (int)(15 * scale), (int)(10 * scale))
+                Visible = false,
+                Padding = new Padding((int)(10 * scale), (int)(4 * scale), (int)(10 * scale), (int)(6 * scale))
             };
 
             var root = new TableLayoutPanel
@@ -1092,8 +1127,8 @@ namespace GHelper
                 Secondary = true,
                 BorderRadius = 4,
                 Dock = DockStyle.Fill,
-                Margin = new Padding(6, 3, 0, 3),
-                Height = (int)(28 * scale)
+                Margin = new Padding(6, 2, 0, 2),
+                Height = (int)(26 * scale)
             };
             learnRow.Controls.Add(_chkAutoLearning, 0, 0);
             learnRow.Controls.Add(_btnClearLearning, 1, 0);
@@ -1106,7 +1141,7 @@ namespace GHelper
             {
                 AutoSize = true,
                 Font = new Font("Segoe UI", 8F),
-                Margin = new Padding(2, 2, 2, 8)
+                Margin = new Padding(2, 2, 2, 4)
             };
             root.Controls.Add(_lblTuningStatus);
 
@@ -1144,8 +1179,8 @@ namespace GHelper
                 Secondary = true,
                 BorderRadius = 4,
                 Dock = DockStyle.Top,
-                Height = (int)(32 * scale),
-                Margin = new Padding(0, 8, 0, 0)
+                Height = (int)(30 * scale),
+                Margin = new Padding(0, 6, 0, 0)
             };
             btnJson.Click += (_, _) =>
             {
@@ -1167,12 +1202,11 @@ namespace GHelper
             _tuningToolTip.SetToolTip(_chkMcpEnabled, "Activa o desactiva el endpoint MCP JSON-RPC 2.0 (/mcp) para conectar agentes o herramientas externas.");
             _tuningToolTip.SetToolTip(btnJson, "Abre ghelper_tuning.json en tu editor para editar umbrales avanzados o añadir game_profiles.");
 
-            panelTuning.Controls.Add(root);
+            _panelTuningTab.Controls.Add(root);
 
-            Controls.Add(panelTuningHeader);
-            Controls.Add(panelTuning);
-            Controls.SetChildIndex(panelTuningHeader, 1);
-            Controls.SetChildIndex(panelTuning, 1);
+            Controls.Add(_panelTuningTab);
+            Controls.Add(_panelGeneralTab);
+            Controls.Add(panelTabs);
 
             LoadTuningValues();
             WireTuningEvents();
@@ -1183,6 +1217,25 @@ namespace GHelper
                 TuningConfig.OnChanged -= OnTuningConfigChangedInExtra;
                 _tuningToolTip.Dispose();
             };
+        }
+
+        public void ShowTab(int index)
+        {
+            if (_panelGeneralTab is null || _panelTuningTab is null || _btnTabGeneral is null || _btnTabTuning is null)
+                return;
+
+            SuspendLayout();
+            _panelGeneralTab.Visible = index == 0;
+            _panelTuningTab.Visible = index == 1;
+            _btnTabGeneral.Activated = index == 0;
+            _btnTabTuning.Activated = index == 1;
+            if (index == 1) RefreshTuningStatus();
+            ResumeLayout(true);
+            PerformLayout();
+
+            var area = Screen.FromControl(this).WorkingArea;
+            if (Bottom > area.Bottom - 8)
+                Top = Math.Max(area.Top + 4, area.Bottom - Height - 8);
         }
 
         private void OnTuningConfigChangedInExtra()

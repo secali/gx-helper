@@ -985,7 +985,17 @@ namespace GHelper
             contextMenuStrip.Items.Add(menuOverlayGameOnly);
 
             var menuTuning = new ToolStripMenuItem("Ajustes RC73XA");
-            menuTuning.Click += (sender, args) => ButtonKeyboard_Click(this, EventArgs.Empty);
+            menuTuning.Click += (sender, args) =>
+            {
+                if (extraForm == null || extraForm.Text == "")
+                {
+                    extraForm = new Extra();
+                    AddOwnedForm(extraForm);
+                }
+                if (!extraForm.Visible) extraForm.Show();
+                extraForm.ShowTab(1);
+                extraForm.Activate();
+            };
             menuTuning.Margin = padding;
             contextMenuStrip.Items.Add(menuTuning);
 
