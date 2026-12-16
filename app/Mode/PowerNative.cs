@@ -57,6 +57,8 @@ namespace GHelper.Mode
 
         static readonly Guid GUID_CPU = new Guid("54533251-82be-4824-96c1-47b60b740d00");
         static readonly Guid GUID_BOOST = new Guid("be337238-0d82-4146-a960-4f3749d470c7");
+        static readonly Guid GUID_PROCFREQMAX = new Guid("75b0ae3f-bce0-45a7-8c89-c9611c25e100");
+        static readonly Guid GUID_PROCFREQMAX1 = new Guid("75b0ae3f-bce0-45a7-8c89-c9611c25e101");
 
         private static Guid GUID_SLEEP_SUBGROUP = new Guid("238c9fa8-0aad-41ed-83f4-97be242c8f20");
         private static Guid GUID_HIBERNATEIDLE = new Guid("9d7815a6-7ee4-497e-8888-515a05f02364");
@@ -146,6 +148,29 @@ namespace GHelper.Mode
             PowerSetActiveScheme(IntPtr.Zero, activeSchemeGuid);
 
             Logger.WriteLine("Boost " + boost);
+        }
+
+        public static int GetCPUMaxFreq()
+        {
+            Guid activeSchemeGuid = GetActiveScheme();
+            UInt32 res = PowerReadACValueIndex(IntPtr.Zero, activeSchemeGuid, GUID_CPU, GUID_PROCFREQMAX, out IntPtr val);
+            return res == 0 ? val.ToInt32() : 0;
+        }
+
+        public static void SetCPUMaxFreq(int mhz)
+        {
+            mhz = mhz <= 0 ? 0 : Math.Clamp(mhz, 800, 6000);
+            if (mhz == GetCPUMaxFreq()) return;
+
+            Guid activeSchemeGuid = GetActiveScheme();
+
+            PowerWriteACValueIndex(IntPtr.Zero, activeSchemeGuid, GUID_CPU, GUID_PROCFREQMAX, mhz);
+            PowerWriteDCValueIndex(IntPtr.Zero, activeSchemeGuid, GUID_CPU, GUID_PROCFREQMAX, mhz);
+            PowerWriteACValueIndex(IntPtr.Zero, activeSchemeGuid, GUID_CPU, GUID_PROCFREQMAX1, mhz);
+            PowerWriteDCValueIndex(IntPtr.Zero, activeSchemeGuid, GUID_CPU, GUID_PROCFREQMAX1, mhz);
+            PowerSetActiveScheme(IntPtr.Zero, activeSchemeGuid);
+
+            Logger.WriteLine($"CPU Max Freq: {mhz} MHz");
         }
 
         public static string GetPowerMode()

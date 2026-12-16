@@ -21,6 +21,8 @@ namespace GHelper.Mode
 
         static int _upCount = 0;
         static int _downCount = 0;
+        static int _stableSampleTicks = 0;
+        static string _lastLearnedProcess = "";
 
         public static bool IsActive => autoTDP;
         public static int CurrentFPSLimit => fpsLimit;
@@ -98,14 +100,32 @@ namespace GHelper.Mode
             if (fps <= Math.Min(fpsLimit * 0.9, fpsLimit - 4)) _upCount++;
             else _upCount = 0;
 
-            if (fps >= Math.Min(fpsLimit * 0.95, fpsLimit - 2)) _downCount++;
-            else _downCount = 0;
+            if (fps >= Math.Min(fpsLimit * 0.95, fpsLimit - 2))
+            {
+                _downCount++;
+                _stableSampleTicks++;
+            }
+            else
+            {
+                _downCount = 0;
+                _stableSampleTicks = 0;
+            }
+
+            string fgProc = PowerOptimizer.GetForegroundProcessName();
+            if (TuningConfig.Current.Optimizer.AutoTdpLearningEnabled && !string.IsNullOrEmpty(fgProc) && fgProc != _lastLearnedProcess)
+            {
+                _lastLearnedProcess = fgProc;
+                _stableSampleTicks = 0;
+                int? learned = AutoTdpLearning.GetLearnedTdp(fgProc);
+                if (learned.HasValue) SetTDP(learned.Value, $"AutoTDP-Learn [{fgProc}]");
+            }
 
             var tdp = GetTDP();
             if (_upCount >= Math.Max(1, cfg.UpTicks))
             {
                 _downCount = 0;
                 _upCount = 0;
+                _stableSampleTicks = 0;
                 int step = cfg.StepWatts > 0 ? cfg.StepWatts : Math.Max(1, GetMaxTDP() / 30);
                 SetTDP(tdp + step, $"AutoTDP+ [{power}]{fps}");
             }
@@ -116,15 +136,30 @@ namespace GHelper.Mode
                 _downCount--;
                 SetTDP(tdp - 1, $"AutoTDP- [{power}]{fps}");
             }
+
+            if (TuningConfig.Current.Optimizer.AutoTdpLearningEnabled && _stableSampleTicks >= 20 && tdpCurrent > 0)
+            {
+                _stableSampleTicks = 0;
+                AutoTdpLearning.RecordSample(fgProc, tdpCurrent);
+            }
         }
 
         public void ToggleAutoTDP()
         {
             autoTDP = !autoTDP;
             tdpCurrent = -1;
+            _stableSampleTicks = 0;
+            _lastLearnedProcess = "";
 
             if (autoTDP)
             {
+                if (TuningConfig.Current.Optimizer.AutoTdpLearningEnabled)
+                {
+                    string fgProc = PowerOptimizer.GetForegroundProcessName();
+                    _lastLearnedProcess = fgProc;
+                    int? learned = AutoTdpLearning.GetLearnedTdp(fgProc);
+                    if (learned.HasValue) SetTDP(learned.Value, $"AutoTDP-Learn [{fgProc}]");
+                }
                 if (!isAlly) amdControl.StartFPS();
                 timer.Start();
             }

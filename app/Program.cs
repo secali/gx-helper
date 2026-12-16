@@ -224,6 +224,8 @@ namespace GHelper
                 hardwareOverlay?.StartOverlay();
 
             LocalApiServer.Start();
+            AutoTdpLearning.Init();
+            PowerOptimizer.Start();
 
             Application.ApplicationExit += OnExit;
             Application.Run();
@@ -479,6 +481,7 @@ namespace GHelper
 
         static void OnExit(object sender, EventArgs e)
         {
+            PowerOptimizer.Stop();
             LocalApiServer.Stop();
             TuningConfig.Stop();
 

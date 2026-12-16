@@ -19,6 +19,12 @@ namespace GHelper.Helpers
 
         [JsonPropertyName("auto_tdp")]
         public AutoTdpSettings AutoTdp { get; set; } = new();
+
+        [JsonPropertyName("optimizer")]
+        public OptimizerSettings Optimizer { get; set; } = new();
+
+        [JsonPropertyName("game_profiles")]
+        public Dictionary<string, GameProfile> GameProfiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     }
 
     public sealed class ApiSettings
@@ -100,6 +106,57 @@ namespace GHelper.Helpers
 
         [JsonPropertyName("step_watts")]
         public int StepWatts { get; set; } = 0;
+    }
+
+    public sealed class OptimizerSettings
+    {
+        [JsonPropertyName("anti_overshoot_enabled")]
+        public bool AntiOvershootEnabled { get; set; } = true;
+
+        [JsonPropertyName("overshoot_margin_w")]
+        public double OvershootMarginW { get; set; } = 3.0;
+
+        [JsonPropertyName("overshoot_margin_ratio")]
+        public double OvershootMarginRatio { get; set; } = 0.10;
+
+        [JsonPropertyName("overshoot_sustain_s")]
+        public int OvershootSustainS { get; set; } = 20;
+
+        [JsonPropertyName("overshoot_severe_ratio")]
+        public double OvershootSevereRatio { get; set; } = 1.5;
+
+        [JsonPropertyName("overshoot_severe_sustain_s")]
+        public int OvershootSevereSustainS { get; set; } = 6;
+
+        [JsonPropertyName("autotdp_learning_enabled")]
+        public bool AutoTdpLearningEnabled { get; set; } = true;
+
+        [JsonPropertyName("game_profiles_enabled")]
+        public bool GameProfilesEnabled { get; set; } = true;
+    }
+
+    public sealed class GameProfile
+    {
+        [JsonPropertyName("tdp_total")]
+        public int? TdpTotal { get; set; }
+
+        [JsonPropertyName("tdp_slow")]
+        public int? TdpSlow { get; set; }
+
+        [JsonPropertyName("tdp_fast")]
+        public int? TdpFast { get; set; }
+
+        [JsonPropertyName("fps_limit")]
+        public int? FpsLimit { get; set; }
+
+        [JsonPropertyName("cpu_max_mhz")]
+        public int? CpuMaxMhz { get; set; }
+
+        [JsonPropertyName("cpu_boost")]
+        public int? CpuBoost { get; set; }
+
+        [JsonPropertyName("controller_mode")]
+        public string? ControllerMode { get; set; }
     }
 
     public static class TuningConfig
@@ -214,6 +271,24 @@ namespace GHelper.Helpers
             data.AutoTdp.MinTdp = Math.Max(5, data.AutoTdp.MinTdp);
             data.AutoTdp.UpTicks = Math.Max(1, data.AutoTdp.UpTicks);
             data.AutoTdp.DownTicks = Math.Max(1, data.AutoTdp.DownTicks);
+
+            data.Optimizer ??= new OptimizerSettings();
+            data.Optimizer.OvershootSustainS = Math.Max(2, data.Optimizer.OvershootSustainS);
+            data.Optimizer.OvershootSevereSustainS = Math.Max(2, data.Optimizer.OvershootSevereSustainS);
+            data.Optimizer.OvershootMarginW = Math.Max(1.0, data.Optimizer.OvershootMarginW);
+            data.Optimizer.OvershootMarginRatio = Math.Clamp(data.Optimizer.OvershootMarginRatio, 0.02, 1.0);
+            data.Optimizer.OvershootSevereRatio = Math.Clamp(data.Optimizer.OvershootSevereRatio, 1.1, 3.0);
+
+            var profiles = new Dictionary<string, GameProfile>(StringComparer.OrdinalIgnoreCase);
+            if (data.GameProfiles is not null)
+            {
+                foreach (var kv in data.GameProfiles)
+                {
+                    if (!string.IsNullOrWhiteSpace(kv.Key) && kv.Value is not null)
+                        profiles[kv.Key.Trim()] = kv.Value;
+                }
+            }
+            data.GameProfiles = profiles;
         }
 
         public static void Stop()

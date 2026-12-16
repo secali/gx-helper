@@ -192,6 +192,12 @@ namespace GHelper.Helpers
                     return;
                 }
 
+                if (path == "/api/profiles" && method == "GET")
+                {
+                    await WriteJson(res, 200, BuildProfiles());
+                    return;
+                }
+
                 if (path == "/api/action" && method == "POST")
                 {
                     string body = await ReadBody(req);
@@ -252,6 +258,12 @@ namespace GHelper.Helpers
                 cpu_temp_limit = AppConfig.GetMode("cpu_temp"),
                 fps_limit = AutoTDPControl.CurrentFPSLimit,
                 auto_tdp = AutoTDPControl.IsActive,
+                autotdp_learned_tdp = AutoTdpLearning.GetLearnedTdp(AllyControl.LastForegroundApp),
+                cpu_max_mhz = PowerNative.GetCPUMaxFreq(),
+                active_game_profile = PowerOptimizer.ActiveGameProfile,
+                overshoot_recoveries = PowerOptimizer.OvershootRecoveries,
+                last_overshoot_event = PowerOptimizer.LastOvershootEvent,
+                measured_igpu_power = PowerOptimizer.LastMeasuredPowerW,
                 vram_mb = vramMb,
                 controller_mode = AllyControl.CurrentMode.ToString(),
                 controller_applied_mode = AllyControl.AppliedMode.ToString(),
@@ -266,6 +278,13 @@ namespace GHelper.Helpers
                 api_port = _activePort
             };
         }
+
+        private static object BuildProfiles() => new
+        {
+            active_game_profile = PowerOptimizer.ActiveGameProfile,
+            game_profiles = TuningConfig.Current.GameProfiles,
+            autotdp_learning = AutoTdpLearning.GetSnapshot()
+        };
 
         private static Dictionary<string, object?> ApplyConfigPatch(JsonElement root)
         {
@@ -419,6 +438,41 @@ namespace GHelper.Helpers
                     RunOnUi(() => Program.settingsForm.autoTDPControl.ToggleAutoTDP());
                     return (200, new { ok = true, action, auto_tdp = AutoTDPControl.IsActive });
                 }
+                case "set_cpu_max_mhz":
+                {
+                    int mhz = valEl.ValueKind == JsonValueKind.Number ? valEl.GetInt32() : 0;
+                    PowerNative.SetCPUMaxFreq(mhz);
+                    return (200, new { ok = true, action, cpu_max_mhz = PowerNative.GetCPUMaxFreq() });
+                }
+                case "upsert_game_profile":
+                {
+                    string proc = root.TryGetProperty("process", out var prEl) ? (prEl.GetString() ?? "").Trim() : "";
+                    if (string.IsNullOrEmpty(proc) || !root.TryGetProperty("profile", out var profEl))
+                        return (400, new { error = "process and profile are required" });
+
+                    var prof = JsonSerializer.Deserialize<GameProfile>(profEl.GetRawText(), new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    if (prof is null) return (400, new { error = "Invalid profile object" });
+
+                    var cur = TuningConfig.Current;
+                    cur.GameProfiles[proc] = prof;
+                    TuningConfig.Save(cur);
+                    return (200, new { ok = true, action, process = proc, profile = prof });
+                }
+                case "delete_game_profile":
+                {
+                    string proc = root.TryGetProperty("process", out var prEl) ? (prEl.GetString() ?? "").Trim() : "";
+                    if (string.IsNullOrEmpty(proc)) return (400, new { error = "process is required" });
+
+                    var cur = TuningConfig.Current;
+                    bool removed = cur.GameProfiles.Remove(proc);
+                    if (removed) TuningConfig.Save(cur);
+                    return (200, new { ok = removed, action, process = proc });
+                }
+                case "clear_autotdp_learning":
+                {
+                    AutoTdpLearning.Clear();
+                    return (200, new { ok = true, action });
+                }
                 case "apply_ally_mode":
                     AllyControl.ApplyMode();
                     return (200, new { ok = true, action });
@@ -549,6 +603,8 @@ namespace GHelper.Helpers
                     return new { ok = true, updated = ApplyConfigPatch(args) };
                 case "ghelper_action":
                     return ExecuteAction(args).payload;
+                case "ghelper_get_profiles":
+                    return BuildProfiles();
                 case "ghelper_get_logs":
                 {
                     int lines = args.ValueKind == JsonValueKind.Object && args.TryGetProperty("lines", out var l) ? l.GetInt32() : 50;
@@ -563,10 +619,11 @@ namespace GHelper.Helpers
         [
             new { name = "ghelper_status", description = "Get live ROG Ally / G-Helper hardware, controller mode, FPS, iGPU usage, and Aura status.", inputSchema = new { type = "object", properties = new { refresh = new { type = "boolean" } } } },
             new { name = "ghelper_get_tuning", description = "Get current hot-reloadable ghelper_tuning.json settings.", inputSchema = new { type = "object", properties = new { } } },
-            new { name = "ghelper_set_tuning", description = "Update and persist ghelper_tuning.json settings live without restart.", inputSchema = new { type = "object", properties = new { api = new { type = "object" }, ally_auto = new { type = "object" }, aura = new { type = "object" }, ui = new { type = "object" }, auto_tdp = new { type = "object" } } } },
+            new { name = "ghelper_set_tuning", description = "Update and persist ghelper_tuning.json settings live without restart.", inputSchema = new { type = "object", properties = new { api = new { type = "object" }, ally_auto = new { type = "object" }, aura = new { type = "object" }, ui = new { type = "object" }, auto_tdp = new { type = "object" }, optimizer = new { type = "object" }, game_profiles = new { type = "object" } } } },
+            new { name = "ghelper_get_profiles", description = "Get configured per-game profiles and learned AutoTDP watts per game.", inputSchema = new { type = "object", properties = new { } } },
             new { name = "ghelper_get_config", description = "Read all G-Helper config.json keys.", inputSchema = new { type = "object", properties = new { } } },
             new { name = "ghelper_set_config", description = "Patch G-Helper config.json keys (set null to remove a key).", inputSchema = new { type = "object", additionalProperties = true } },
-            new { name = "ghelper_action", description = "Execute a live action: set_controller_mode, set_performance_mode, set_tdp, set_fps_limit, set_overlay, toggle_autotdp, set_brightness, set_aura_mode, set_xbox_experience, set_charge_limit, apply_ally_mode, reload_tuning, test_hid_brightness.", inputSchema = new { type = "object", properties = new { action = new { type = "string" }, value = new { }, total = new { type = "integer" }, slow = new { type = "integer" }, fast = new { type = "integer" }, mode = new { type = "integer" }, transport = new { type = "string" }, level = new { type = "integer" } }, required = new[] { "action" } } },
+            new { name = "ghelper_action", description = "Execute a live action: set_controller_mode, set_performance_mode, set_tdp, set_fps_limit, set_cpu_max_mhz, set_overlay, toggle_autotdp, upsert_game_profile, delete_game_profile, clear_autotdp_learning, set_brightness, set_aura_mode, set_xbox_experience, set_charge_limit, apply_ally_mode, reload_tuning, test_hid_brightness.", inputSchema = new { type = "object", properties = new { action = new { type = "string" }, value = new { }, total = new { type = "integer" }, slow = new { type = "integer" }, fast = new { type = "integer" }, mode = new { type = "integer" }, process = new { type = "string" }, profile = new { type = "object" }, transport = new { type = "string" }, level = new { type = "integer" } }, required = new[] { "action" } } },
             new { name = "ghelper_get_logs", description = "Read recent lines from G-Helper log.txt.", inputSchema = new { type = "object", properties = new { lines = new { type = "integer" } } } }
         ];
 
