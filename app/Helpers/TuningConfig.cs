@@ -155,6 +155,9 @@ namespace GHelper.Helpers
         [JsonPropertyName("commit_threshold_pct")]
         public int CommitThresholdPct { get; set; } = 90;
 
+        [JsonPropertyName("auto_pagefile_enabled")]
+        public bool AutoPagefileEnabled { get; set; } = false;
+
         [JsonPropertyName("background_whitelist")]
         public List<string> BackgroundWhitelist { get; set; } =
         [

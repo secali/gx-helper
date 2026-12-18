@@ -51,6 +51,8 @@ namespace GHelper
         private RCheckBox? _chkVramOnlyAuto;
         private RCheckBox? _chkVramTrimGame;
         private RCheckBox? _chkVramToast;
+        private RCheckBox? _chkVramAutoPagefile;
+        private System.Windows.Forms.Timer? _vramTimer;
         private readonly List<Label> _tuningSectionLabels = new();
         private readonly ToolTip _tuningToolTip = new()
         {
@@ -1248,6 +1250,9 @@ namespace GHelper
             FormClosed += (_, _) =>
             {
                 TuningConfig.OnChanged -= OnTuningConfigChangedInExtra;
+                _vramTimer?.Stop();
+                _vramTimer?.Dispose();
+                _vramTimer = null;
                 _tuningToolTip.Dispose();
             };
         }
@@ -1272,8 +1277,8 @@ namespace GHelper
             };
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
 
-            // 1. Diagnóstico en vivo
-            root.Controls.Add(MakeTuningSection("Diagnóstico VRAM / Memoria (DXGI)"));
+            // 1. Diagnóstico en vivo (auto-refresco cada 10s solo cuando esta pestaña está abierta)
+            root.Controls.Add(MakeTuningSection("Diagnóstico VRAM / Memoria (auto 10s)"));
             _lblVramAdapter = MakeVramInfoLabel();
             _lblVramMem = MakeVramInfoLabel();
             _lblVramBudget = MakeVramInfoLabel();
@@ -1290,39 +1295,21 @@ namespace GHelper
             root.Controls.Add(_lblVramCommit);
             root.Controls.Add(_lblVramHealth);
 
-            var diagBtns = new TableLayoutPanel
+            _vramTimer = new System.Windows.Forms.Timer { Interval = 10000 };
+            _vramTimer.Tick += (_, _) =>
             {
-                Dock = DockStyle.Top,
-                Height = (int)(30 * scale),
-                ColumnCount = 3,
-                Margin = new Padding(0, 0, 0, (int)(6 * scale))
-            };
-            diagBtns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33F));
-            diagBtns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.34F));
-            diagBtns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33F));
-
-            var btnRefresh = new RButton { Text = "Actualizar", Secondary = true, BorderRadius = 4, Dock = DockStyle.Fill, Margin = new Padding(0, 0, 3, 0) };
-            var btnCopy = new RButton { Text = "Copiar informe", Secondary = true, BorderRadius = 4, Dock = DockStyle.Fill, Margin = new Padding(3, 0, 3, 0) };
-            var btnPagefile = new RButton { Text = "Memoria virtual...", Secondary = true, BorderRadius = 4, Dock = DockStyle.Fill, Margin = new Padding(3, 0, 0, 0) };
-
-            btnRefresh.Click += (_, _) => RefreshVramDiagnostics();
-            btnCopy.Click += (_, _) => CopyVramReport();
-            btnPagefile.Click += (_, _) =>
-            {
-                try { Process.Start(new ProcessStartInfo("SystemPropertiesPerformance.exe") { UseShellExecute = true }); } catch { }
+                if (!IsDisposed && Visible && _panelVramTab is not null && _panelVramTab.Visible)
+                    RefreshVramDiagnostics();
             };
 
-            diagBtns.Controls.Add(btnRefresh, 0, 0);
-            diagBtns.Controls.Add(btnCopy, 1, 0);
-            diagBtns.Controls.Add(btnPagefile, 2, 0);
-            root.Controls.Add(diagBtns);
-
-            // 2. Watchdog VRAM Auto (100% revertible, seguro con anti-cheats)
-            root.Controls.Add(MakeTuningSection("Watchdog VRAM Auto (reversible · sin anti-cheat)"));
+            // 2. Watchdog VRAM Auto y Memoria Virtual óptima (100% revertible, seguro con anti-cheats)
+            root.Controls.Add(MakeTuningSection("Optimización VRAM Auto (reversible · sin anti-cheat)"));
+            _chkVramAutoPagefile = MakeTuningCheck("Memoria virtual óptima automática (16–32 GB)");
             _chkVramWatchdog = MakeTuningCheck("Activar Watchdog VRAM Auto");
             _chkVramOnlyAuto = MakeTuningCheck("Actuar solo cuando BIOS VRAM esté en Auto");
             _chkVramTrimGame = MakeTuningCheck("Liberar apps en 2.º plano al iniciar juego");
             _chkVramToast = MakeTuningCheck("Avisar si el commit supera el 90%");
+            root.Controls.Add(_chkVramAutoPagefile);
             root.Controls.Add(_chkVramWatchdog);
             root.Controls.Add(_chkVramOnlyAuto);
             root.Controls.Add(_chkVramTrimGame);
@@ -1366,6 +1353,10 @@ namespace GHelper
             };
             btnResetVram.Click += (_, _) =>
             {
+                var snap = VramDiagnostics.Capture();
+                if (!snap.PagefileSystemManaged)
+                    VramDiagnostics.RevertPagefileToAuto();
+
                 var cfg = TuningConfig.Current;
                 cfg.VramAuto = new VramAutoSettings();
                 TuningConfig.Save(cfg);
@@ -1379,14 +1370,14 @@ namespace GHelper
             root.Controls.Add(actionBtns);
 
             // Tooltips
+            _tuningToolTip.SetToolTip(_chkVramAutoPagefile, "Configura el archivo de paginación de Windows al tamaño óptimo calculado para los juegos AAA más exigentes (evita errores de commit en VRAM Auto). Al desmarcarlo revierte a 'Administrado por el sistema'. Requiere reinicio.");
             _tuningToolTip.SetToolTip(_chkVramWatchdog, "Vigila el commit y la RAM disponible para evitar crashes en modo VRAM Auto. Totalmente reversible al desmarcarlo.");
             _tuningToolTip.SetToolTip(_chkVramOnlyAuto, "Si está marcado, el Watchdog solo interviene cuando la BIOS está en VRAM Auto (≤2 GB dedicados).");
             _tuningToolTip.SetToolTip(_chkVramTrimGame, "Al abrir un juego recorta memoria en caché únicamente de apps en 2.º plano de lista blanca (navegadores, Discord, Spotify...). Nunca toca el juego ni anti-cheats.");
             _tuningToolTip.SetToolTip(_chkVramToast, "Muestra una notificación breve si el commit del sistema supera el umbral crítico.");
             _tuningToolTip.SetToolTip(btnGameCompat, "Escanea tus juegos instalados de Steam y muestra cuáles son compatibles con VRAM Auto, cuáles tienen anti-cheat y qué parámetro oficial de lanzamiento aceptan.");
             _tuningToolTip.SetToolTip(btnTrimNow, "Ejecuta una liberación segura sobre apps en 2.º plano de la lista blanca para dejar más RAM compartida libre.");
-            _tuningToolTip.SetToolTip(btnResetVram, "Restaura los valores por defecto de la sección VRAM Auto.");
-            _tuningToolTip.SetToolTip(btnPagefile, "Abre la ventana de Windows para comprobar que el archivo de paginación está en 'Administrado por el sistema'.");
+            _tuningToolTip.SetToolTip(btnResetVram, "Restaura los valores por defecto de VRAM Auto y revierte la memoria virtual a 'Administrado por el sistema'.");
 
             _panelVramTab.Controls.Add(root);
         }
@@ -1415,21 +1406,18 @@ namespace GHelper
             _lblVramHealth.Text = s.HealthSummary;
             _lblVramHealth.ForeColor = s.IsHealthy ? colorEco : colorCustom;
 
+            if (_chkVramAutoPagefile is not null)
+            {
+                _chkVramAutoPagefile.Text = $"Memoria virtual óptima ({s.RecommendedPagefileInitMb / 1024}–{s.RecommendedPagefileMaxMb / 1024} GB para AAA)";
+                bool prevLoading = _loadingTuning;
+                _loadingTuning = true;
+                _chkVramAutoPagefile.Checked = s.IsPagefileOptimal;
+                _loadingTuning = prevLoading;
+            }
+
             string lastEv = string.IsNullOrEmpty(PowerOptimizer.LastVramEvent) ? "ninguno" : PowerOptimizer.LastVramEvent;
             _lblVramWatchdogStatus.Text = $"Watchdog · Recortes: {PowerOptimizer.VramTrimCount} · Último: {lastEv}";
             _lblVramWatchdogStatus.ForeColor = colorGray;
-        }
-
-        private static void CopyVramReport()
-        {
-            string report = VramDiagnostics.FormatReport(VramDiagnostics.Capture());
-            var t = new Thread(() =>
-            {
-                try { Clipboard.SetText(report); } catch { }
-            });
-            t.SetApartmentState(ApartmentState.STA);
-            t.Start();
-            t.Join();
         }
 
         public void ShowTab(int index)
@@ -1446,7 +1434,15 @@ namespace GHelper
             _btnTabTuning.Activated = index == 1;
             _btnTabVram.Activated = index == 2;
             if (index == 1) RefreshTuningStatus();
-            if (index == 2) RefreshVramDiagnostics();
+            if (index == 2)
+            {
+                RefreshVramDiagnostics();
+                _vramTimer?.Start();
+            }
+            else
+            {
+                _vramTimer?.Stop();
+            }
             ResumeLayout(true);
             PerformLayout();
 
@@ -1599,6 +1595,34 @@ namespace GHelper
             if (_chkVramOnlyAuto is not null) _chkVramOnlyAuto.CheckedChanged += (_, _) => SaveTuningFromUi();
             if (_chkVramTrimGame is not null) _chkVramTrimGame.CheckedChanged += (_, _) => SaveTuningFromUi();
             if (_chkVramToast is not null) _chkVramToast.CheckedChanged += (_, _) => SaveTuningFromUi();
+            if (_chkVramAutoPagefile is not null)
+                _chkVramAutoPagefile.CheckedChanged += (_, _) =>
+                {
+                    if (_loadingTuning) return;
+                    var snap = VramDiagnostics.Capture();
+                    bool wantOptimal = _chkVramAutoPagefile.Checked;
+                    bool ok = wantOptimal
+                        ? VramDiagnostics.ApplyOptimalPagefile(snap.RecommendedPagefileInitMb, snap.RecommendedPagefileMaxMb)
+                        : VramDiagnostics.RevertPagefileToAuto();
+
+                    if (ok)
+                    {
+                        var cfg = TuningConfig.Current;
+                        cfg.VramAuto.AutoPagefileEnabled = wantOptimal;
+                        TuningConfig.Save(cfg);
+                        RefreshVramDiagnostics();
+                        if (_lblVramWatchdogStatus is not null)
+                            _lblVramWatchdogStatus.Text = wantOptimal
+                                ? $"Pagefile configurado ({snap.RecommendedPagefileInitMb / 1024}–{snap.RecommendedPagefileMaxMb / 1024} GB). Reinicia para aplicar."
+                                : "Pagefile revertido a Automático. Reinicia para aplicar.";
+                    }
+                    else
+                    {
+                        _loadingTuning = true;
+                        _chkVramAutoPagefile.Checked = !wantOptimal;
+                        _loadingTuning = false;
+                    }
+                };
 
             _btnClearLearning.Click += (_, _) =>
             {

@@ -21,6 +21,9 @@ namespace GHelper.Gpu
         int CommitUsedPct,
         bool PagefileSystemManaged,
         string PagefileDetail,
+        int RecommendedPagefileInitMb,
+        int RecommendedPagefileMaxMb,
+        bool IsPagefileOptimal,
         bool IsHealthy,
         string HealthSummary
     );
@@ -146,7 +149,9 @@ namespace GHelper.Gpu
                     commitUsedPct = (int)Math.Clamp(commitUsedMb * 100 / commitTotalMb, 0, 100);
             }
 
-            (bool pfAuto, string pfDetail) = QueryPagefile();
+            (bool pfAuto, int pfCurInitMb, int pfCurMaxMb, string pfDetail) = QueryPagefile();
+            (int recInitMb, int recMaxMb) = CalculateOptimalPagefile(ramTotalMb);
+            bool pfOptimal = !pfAuto && pfCurInitMb >= recInitMb && pfCurMaxMb >= recMaxMb;
 
             string biosSetting = "Desconocido";
             bool isAutoVram = dedicatedMb > 0 && dedicatedMb <= 2048;
@@ -176,23 +181,23 @@ namespace GHelper.Gpu
 
             bool isHealthy = true;
             string healthSummary;
-            if (!pfAuto)
+            if (commitUsedPct >= 90)
             {
                 isHealthy = false;
-                healthSummary = "Aviso: Pagefile manual. Recomendado 'Administrado por el sistema' para VRAM Auto.";
+                healthSummary = $"Aviso: Commit alto ({commitUsedPct}%). Libera apps en 2.º plano.";
             }
-            else if (commitUsedPct >= 90)
+            else if (pfOptimal)
+            {
+                healthSummary = $"Óptimo AAA: Pagefile {pfCurInitMb / 1024}–{pfCurMaxMb / 1024} GB · Commit preparado para picos extremos.";
+            }
+            else if (!pfAuto && pfCurMaxMb < recInitMb)
             {
                 isHealthy = false;
-                healthSummary = $"Aviso: Commit alto ({commitUsedPct}%). Cierra apps en 2.º plano.";
-            }
-            else if (isAutoVram)
-            {
-                healthSummary = $"Auto listo: {dedicatedMb} MB dedicados + hasta {sharedMaxMb} MB compartidos (Pagefile OK).";
+                healthSummary = $"Aviso: Pagefile manual pequeño ({pfDetail}). Recomendado {recInitMb / 1024}–{recMaxMb / 1024} GB.";
             }
             else
             {
-                healthSummary = $"Manual ({biosSetting}): {dedicatedMb} MB dedicados + hasta {sharedMaxMb} MB compartidos.";
+                healthSummary = $"Pagefile automático ({commitTotalMb / 1024} GB commit). Óptimo AAA: {recInitMb / 1024}–{recMaxMb / 1024} GB.";
             }
 
             return new VramSnapshot(
@@ -212,6 +217,9 @@ namespace GHelper.Gpu
                 commitUsedPct,
                 pfAuto,
                 pfDetail,
+                recInitMb,
+                recMaxMb,
+                pfOptimal,
                 isHealthy,
                 healthSummary
             );
@@ -291,22 +299,122 @@ namespace GHelper.Gpu
             }
         }
 
-        private static (bool isAuto, string detail) QueryPagefile()
+        public static (int initMb, int maxMb) CalculateOptimalPagefile(long ramTotalMb)
+        {
+            // Target >= 36 GB immediate commit and >= 48 GB peak commit for heavy AAA / UE5 / shared GPU memory
+            long freeDiskMb = 0;
+            try
+            {
+                var drive = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\");
+                freeDiskMb = drive.AvailableFreeSpace / (1024 * 1024);
+            }
+            catch { }
+
+            int initMb = 16384; // 16 GB initial (avoids runtime expansion stutters)
+            int maxMb = 32768;  // 32 GB max (covers extreme UE5/shader/VRAM spikes)
+
+            if (ramTotalMb >= 28000)
+            {
+                initMb = 12288;
+                maxMb = 24576;
+            }
+
+            if (freeDiskMb > 0)
+            {
+                int safeMax = (int)((freeDiskMb * 15 / 100) / 1024) * 1024;
+                maxMb = Math.Clamp(Math.Min(maxMb, safeMax), 8192, 32768);
+                initMb = Math.Clamp(Math.Min(initMb, maxMb), 4096, 16384);
+            }
+
+            return (initMb, maxMb);
+        }
+
+        private static (bool isAuto, int curInitMb, int curMaxMb, string detail) QueryPagefile()
         {
             try
             {
                 using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management");
                 if (key?.GetValue("PagingFiles") is string[] entries && entries.Length > 0)
                 {
-                    string joined = string.Join(", ", entries.Where(e => !string.IsNullOrWhiteSpace(e)));
-                    bool auto = entries.Any(e =>
-                        e.Trim().StartsWith("?:", StringComparison.OrdinalIgnoreCase) ||
-                        e.Trim().EndsWith(" 0 0", StringComparison.OrdinalIgnoreCase));
-                    return (auto, auto ? "Administrado por el sistema" : $"Manual ({joined})");
+                    var nonEmpty = entries.Where(e => !string.IsNullOrWhiteSpace(e)).Select(e => e.Trim()).ToList();
+                    bool auto = nonEmpty.Any(e =>
+                        e.StartsWith("?:", StringComparison.OrdinalIgnoreCase) ||
+                        e.EndsWith(" 0 0", StringComparison.OrdinalIgnoreCase));
+
+                    if (auto)
+                        return (true, 0, 0, "Administrado por el sistema");
+
+                    int initMb = 0, maxMb = 0;
+                    foreach (string e in nonEmpty)
+                    {
+                        string[] parts = e.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                        if (parts.Length >= 3 && int.TryParse(parts[1], out int i) && int.TryParse(parts[2], out int m))
+                        {
+                            initMb += i;
+                            maxMb += m;
+                        }
+                    }
+
+                    string label = (initMb > 0 && maxMb > 0)
+                        ? $"{initMb / 1024.0:0.#}–{maxMb / 1024.0:0.#} GB"
+                        : string.Join(", ", nonEmpty);
+                    return (false, initMb, maxMb, label);
                 }
             }
             catch { }
-            return (true, "Administrado por el sistema");
+            return (true, 0, 0, "Administrado por el sistema");
+        }
+
+        public static bool ApplyOptimalPagefile(int initMb, int maxMb)
+        {
+            string sysDrive = (Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\").TrimEnd('\\');
+            string entry = $@"{sysDrive}\pagefile.sys {initMb} {maxMb}";
+            return WritePagingFiles([entry]);
+        }
+
+        public static bool RevertPagefileToAuto()
+        {
+            return WritePagingFiles([@"?:\pagefile.sys"]);
+        }
+
+        private static bool WritePagingFiles(string[] entries)
+        {
+            const string regPath = @"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management";
+            try
+            {
+                using var key = Registry.LocalMachine.OpenSubKey(regPath, writable: true);
+                if (key is not null)
+                {
+                    key.SetValue("PagingFiles", entries, RegistryValueKind.MultiString);
+                    Logger.WriteLine($"Pagefile updated directly: {string.Join(", ", entries)}");
+                    return true;
+                }
+            }
+            catch { }
+
+            // Fallback: elevate cleanly via UAC so GX-Helper does not need to run as Admin
+            try
+            {
+                string psArray = string.Join(",", entries.Select(e => $"'{e.Replace("'", "''")}'"));
+                string cmd = $"Set-ItemProperty -Path 'HKLM:\\{regPath}' -Name 'PagingFiles' -Type MultiString -Value @({psArray})";
+                var psi = new ProcessStartInfo
+                {
+                    FileName = "powershell.exe",
+                    Arguments = $"-NoProfile -WindowStyle Hidden -Command \"{cmd}\"",
+                    UseShellExecute = true,
+                    Verb = "runas"
+                };
+                using var proc = Process.Start(psi);
+                proc?.WaitForExit(15000);
+                bool ok = proc is not null && proc.ExitCode == 0;
+                Logger.WriteLine($"Pagefile elevated update ({string.Join(", ", entries)}): {(ok ? "OK" : "Cancelled/Failed")}");
+                return ok;
+            }
+            catch (Exception ex)
+            {
+                Logger.WriteLine($"Pagefile update failed: {ex.Message}");
+                return false;
+            }
         }
 
         public static (int trimmedProcesses, long freedMb) TrimBackgroundProcesses(IEnumerable<string> whitelist, string? excludeForegroundProcess)
