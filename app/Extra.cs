@@ -1340,15 +1340,22 @@ namespace GHelper
             {
                 Dock = DockStyle.Top,
                 Height = (int)(30 * scale),
-                ColumnCount = 2,
+                ColumnCount = 3,
                 Margin = new Padding(0)
             };
-            actionBtns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60F));
-            actionBtns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40F));
+            actionBtns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38F));
+            actionBtns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 36F));
+            actionBtns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 26F));
 
-            var btnTrimNow = new RButton { Text = "Liberar 2.º plano ahora", Secondary = true, BorderRadius = 4, Dock = DockStyle.Fill, Margin = new Padding(0, 0, 4, 0) };
-            var btnResetVram = new RButton { Text = "Restablecer", Secondary = true, BorderRadius = 4, Dock = DockStyle.Fill, Margin = new Padding(4, 0, 0, 0) };
+            var btnGameCompat = new RButton { Text = "Compatibilidad juegos", Secondary = true, BorderRadius = 4, Dock = DockStyle.Fill, Margin = new Padding(0, 0, 3, 0) };
+            var btnTrimNow = new RButton { Text = "Liberar 2.º plano", Secondary = true, BorderRadius = 4, Dock = DockStyle.Fill, Margin = new Padding(3, 0, 3, 0) };
+            var btnResetVram = new RButton { Text = "Restablecer", Secondary = true, BorderRadius = 4, Dock = DockStyle.Fill, Margin = new Padding(3, 0, 0, 0) };
 
+            btnGameCompat.Click += (_, _) =>
+            {
+                using var dlg = new VramGamesDialog();
+                dlg.ShowDialog(this);
+            };
             btnTrimNow.Click += (_, _) =>
             {
                 var cfg = TuningConfig.Current.VramAuto;
@@ -1366,8 +1373,9 @@ namespace GHelper
                 RefreshVramDiagnostics();
             };
 
-            actionBtns.Controls.Add(btnTrimNow, 0, 0);
-            actionBtns.Controls.Add(btnResetVram, 1, 0);
+            actionBtns.Controls.Add(btnGameCompat, 0, 0);
+            actionBtns.Controls.Add(btnTrimNow, 1, 0);
+            actionBtns.Controls.Add(btnResetVram, 2, 0);
             root.Controls.Add(actionBtns);
 
             // Tooltips
@@ -1375,6 +1383,7 @@ namespace GHelper
             _tuningToolTip.SetToolTip(_chkVramOnlyAuto, "Si está marcado, el Watchdog solo interviene cuando la BIOS está en VRAM Auto (≤2 GB dedicados).");
             _tuningToolTip.SetToolTip(_chkVramTrimGame, "Al abrir un juego recorta memoria en caché únicamente de apps en 2.º plano de lista blanca (navegadores, Discord, Spotify...). Nunca toca el juego ni anti-cheats.");
             _tuningToolTip.SetToolTip(_chkVramToast, "Muestra una notificación breve si el commit del sistema supera el umbral crítico.");
+            _tuningToolTip.SetToolTip(btnGameCompat, "Escanea tus juegos instalados de Steam y muestra cuáles son compatibles con VRAM Auto, cuáles tienen anti-cheat y qué parámetro oficial de lanzamiento aceptan.");
             _tuningToolTip.SetToolTip(btnTrimNow, "Ejecuta una liberación segura sobre apps en 2.º plano de la lista blanca para dejar más RAM compartida libre.");
             _tuningToolTip.SetToolTip(btnResetVram, "Restaura los valores por defecto de la sección VRAM Auto.");
             _tuningToolTip.SetToolTip(btnPagefile, "Abre la ventana de Windows para comprobar que el archivo de paginación está en 'Administrado por el sistema'.");
