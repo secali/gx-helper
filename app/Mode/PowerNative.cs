@@ -129,13 +129,18 @@ namespace GHelper.Mode
 
             PowerWriteACValueIndex(IntPtr.Zero, activeSchemeGuid, GUID_CPU, GUID_BOOST, boost);
             PowerWriteDCValueIndex(IntPtr.Zero, activeSchemeGuid, GUID_CPU, GUID_BOOST, boost);
-            PowerSetActiveScheme(IntPtr.Zero, activeSchemeGuid);
 
             if (PowerGetEffectiveOverlayScheme(out Guid overlayGuid) == 0 && overlayGuid != Guid.Empty)
             {
                 PowerWriteACValueIndex(IntPtr.Zero, overlayGuid, GUID_CPU, GUID_BOOST, boost);
                 PowerWriteDCValueIndex(IntPtr.Zero, overlayGuid, GUID_CPU, GUID_BOOST, boost);
+                PowerSetActiveOverlayScheme(Guid.Empty);
+                PowerSetActiveScheme(IntPtr.Zero, activeSchemeGuid);
                 PowerSetActiveOverlayScheme(overlayGuid);
+            }
+            else
+            {
+                PowerSetActiveScheme(IntPtr.Zero, activeSchemeGuid);
             }
 
             Logger.WriteLine("Boost " + boost);
@@ -182,14 +187,20 @@ namespace GHelper.Mode
 
             Guid activeSchemeGuid = GetActiveScheme();
             uint baseRes = WriteCpuMaxFreqToGuid(activeSchemeGuid, mhz);
-            PowerSetActiveScheme(IntPtr.Zero, activeSchemeGuid);
 
             uint ovRes = 0;
             bool hasOverlay = PowerGetEffectiveOverlayScheme(out Guid overlayGuid) == 0 && overlayGuid != Guid.Empty;
             if (hasOverlay)
             {
                 ovRes = WriteCpuMaxFreqToGuid(overlayGuid, mhz);
+                // Windows 11 ignores PowerSetActiveOverlayScheme(sameGuid); bounce via Guid.Empty to force kernel reload.
+                PowerSetActiveOverlayScheme(Guid.Empty);
+                PowerSetActiveScheme(IntPtr.Zero, activeSchemeGuid);
                 PowerSetActiveOverlayScheme(overlayGuid);
+            }
+            else
+            {
+                PowerSetActiveScheme(IntPtr.Zero, activeSchemeGuid);
             }
 
             Logger.WriteLine($"CPU Max Freq: {mhz} MHz (scheme={baseRes}, overlay={(hasOverlay ? ovRes.ToString() : "none")})");
