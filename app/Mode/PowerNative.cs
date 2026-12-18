@@ -59,6 +59,7 @@ namespace GHelper.Mode
         static readonly Guid GUID_BOOST = new Guid("be337238-0d82-4146-a960-4f3749d470c7");
         static readonly Guid GUID_PROCFREQMAX = new Guid("75b0ae3f-bce0-45a7-8c89-c9611c25e100");
         static readonly Guid GUID_PROCFREQMAX1 = new Guid("75b0ae3f-bce0-45a7-8c89-c9611c25e101");
+        static readonly Guid GUID_PROCFREQMAX2 = new Guid("75b0ae3f-bce0-45a7-8c89-c9611c25e102");
 
         private static Guid GUID_SLEEP_SUBGROUP = new Guid("238c9fa8-0aad-41ed-83f4-97be242c8f20");
         private static Guid GUID_HIBERNATEIDLE = new Guid("9d7815a6-7ee4-497e-8888-515a05f02364");
@@ -148,12 +149,6 @@ namespace GHelper.Mode
 
         public static int GetCPUMaxFreq()
         {
-            if (PowerGetEffectiveOverlayScheme(out Guid overlayGuid) == 0 && overlayGuid != Guid.Empty)
-            {
-                if (PowerReadACValueIndex(IntPtr.Zero, overlayGuid, GUID_CPU, GUID_PROCFREQMAX, out IntPtr ovVal) == 0)
-                    return ovVal.ToInt32();
-            }
-
             Guid activeSchemeGuid = GetActiveScheme();
             UInt32 res = PowerReadACValueIndex(IntPtr.Zero, activeSchemeGuid, GUID_CPU, GUID_PROCFREQMAX, out IntPtr val);
             return res == 0 ? val.ToInt32() : 0;
@@ -165,6 +160,8 @@ namespace GHelper.Mode
             uint r2 = PowerWriteDCValueIndex(IntPtr.Zero, targetGuid, GUID_CPU, GUID_PROCFREQMAX, mhz);
             uint r3 = PowerWriteACValueIndex(IntPtr.Zero, targetGuid, GUID_CPU, GUID_PROCFREQMAX1, mhz);
             uint r4 = PowerWriteDCValueIndex(IntPtr.Zero, targetGuid, GUID_CPU, GUID_PROCFREQMAX1, mhz);
+            PowerWriteACValueIndex(IntPtr.Zero, targetGuid, GUID_CPU, GUID_PROCFREQMAX2, mhz);
+            PowerWriteDCValueIndex(IntPtr.Zero, targetGuid, GUID_CPU, GUID_PROCFREQMAX2, mhz);
             return r1 | r2 | r3 | r4;
         }
 
@@ -172,38 +169,50 @@ namespace GHelper.Mode
         {
             mhz = mhz <= 0 ? 0 : Math.Clamp(mhz, 800, 6000);
 
-            // On AMD Strix Point / CPPC2 in Windows 11, Efficient boost modes (3, 4, 6) ignore PROCFREQMAX.
-            // Switch to Enabled (1) / Aggressive (2) when a MHz cap is active so Windows enforces the cap strictly.
+            Guid balGuid = new Guid(PLAN_BALANCED);
+            Guid hpGuid = new Guid(PLAN_HIGH_PERFORMANCE);
+
             if (mhz > 0)
             {
+                // On Windows 11 26H2 + AMD Strix Point (CPPC2), Game Mode / Power Overlays on SCHEME_BALANCED
+                // override PROCFREQMAX during gameplay. PLAN_HIGH_PERFORMANCE bypasses overlays and strictly enforces MHz caps.
                 int curBoost = GetCPUBoost();
-                if (curBoost is 3 or 4 or 6)
+                int targetBoost = (curBoost is 3 or 4 or 6) ? (curBoost == 4 ? 2 : 1) : curBoost;
+
+                PowerWriteACValueIndex(IntPtr.Zero, hpGuid, GUID_CPU, GUID_BOOST, targetBoost);
+                PowerWriteDCValueIndex(IntPtr.Zero, hpGuid, GUID_CPU, GUID_BOOST, targetBoost);
+                uint hpRes = WriteCpuMaxFreqToGuid(hpGuid, mhz);
+                WriteCpuMaxFreqToGuid(balGuid, mhz);
+
+                uint actRes = PowerSetActiveScheme(IntPtr.Zero, hpGuid);
+                if (actRes != 0)
                 {
-                    int targetBoost = curBoost == 4 ? 2 : 1;
-                    SetCPUBoost(targetBoost);
-                    Logger.WriteLine($"CPU Max Freq: switched Boost {curBoost} -> {targetBoost} to enforce {mhz} MHz cap");
+                    // Fallback if High Performance plan is unavailable on another machine
+                    Guid active = GetActiveScheme();
+                    WriteCpuMaxFreqToGuid(active, mhz);
+                    PowerSetActiveScheme(IntPtr.Zero, active);
                 }
-            }
 
-            Guid activeSchemeGuid = GetActiveScheme();
-            uint baseRes = WriteCpuMaxFreqToGuid(activeSchemeGuid, mhz);
-
-            uint ovRes = 0;
-            bool hasOverlay = PowerGetEffectiveOverlayScheme(out Guid overlayGuid) == 0 && overlayGuid != Guid.Empty;
-            if (hasOverlay)
-            {
-                ovRes = WriteCpuMaxFreqToGuid(overlayGuid, mhz);
-                // Windows 11 ignores PowerSetActiveOverlayScheme(sameGuid); bounce via Guid.Empty to force kernel reload.
-                PowerSetActiveOverlayScheme(Guid.Empty);
-                PowerSetActiveScheme(IntPtr.Zero, activeSchemeGuid);
-                PowerSetActiveOverlayScheme(overlayGuid);
+                Logger.WriteLine($"CPU Max Freq: {mhz} MHz (hp={hpRes}, act={actRes}, boost={targetBoost})");
             }
             else
             {
-                PowerSetActiveScheme(IntPtr.Zero, activeSchemeGuid);
-            }
+                WriteCpuMaxFreqToGuid(hpGuid, 0);
+                WriteCpuMaxFreqToGuid(balGuid, 0);
 
-            Logger.WriteLine($"CPU Max Freq: {mhz} MHz (scheme={baseRes}, overlay={(hasOverlay ? ovRes.ToString() : "none")})");
+                // Restore user's configured power mode if we switched to High Performance solely for the MHz cap
+                string configuredMode = AppConfig.GetModeString("powermode") ?? GetDefaultPowerMode(Modes.GetCurrentBase());
+                if (configuredMode != PLAN_HIGH_PERFORMANCE)
+                {
+                    SetPowerMode(configuredMode);
+                }
+                else
+                {
+                    PowerSetActiveScheme(IntPtr.Zero, hpGuid);
+                }
+
+                Logger.WriteLine("CPU Max Freq: 0 MHz (unlimited)");
+            }
         }
 
         public static string GetPowerMode()
