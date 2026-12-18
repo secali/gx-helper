@@ -1028,6 +1028,12 @@ namespace GHelper
                 {
                     PowerNative.SetCPUMaxFreq(kv.Key);
                     AppConfig.SetMode("cpu_max_mhz", kv.Key);
+                    int actualBoost = PowerNative.GetCPUBoost();
+                    if (actualBoost >= 0 && actualBoost < comboBoost.Items.Count && comboBoost.SelectedIndex != actualBoost)
+                    {
+                        comboBoost.SelectedIndex = actualBoost;
+                        AppConfig.SetMode("auto_boost", actualBoost);
+                    }
                 }
             };
 

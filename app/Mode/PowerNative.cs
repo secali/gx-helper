@@ -127,25 +127,16 @@ namespace GHelper.Mode
         {
             Guid activeSchemeGuid = GetActiveScheme();
 
-            if (boost == GetCPUBoost()) return;
-
-            var hrAC = PowerWriteACValueIndex(
-                 IntPtr.Zero,
-                 activeSchemeGuid,
-                 GUID_CPU,
-                 GUID_BOOST,
-                 boost);
-
+            PowerWriteACValueIndex(IntPtr.Zero, activeSchemeGuid, GUID_CPU, GUID_BOOST, boost);
+            PowerWriteDCValueIndex(IntPtr.Zero, activeSchemeGuid, GUID_CPU, GUID_BOOST, boost);
             PowerSetActiveScheme(IntPtr.Zero, activeSchemeGuid);
 
-            var hrDC = PowerWriteDCValueIndex(
-                 IntPtr.Zero,
-                 activeSchemeGuid,
-                 GUID_CPU,
-                 GUID_BOOST,
-                 boost);
-
-            PowerSetActiveScheme(IntPtr.Zero, activeSchemeGuid);
+            if (PowerGetEffectiveOverlayScheme(out Guid overlayGuid) == 0 && overlayGuid != Guid.Empty)
+            {
+                PowerWriteACValueIndex(IntPtr.Zero, overlayGuid, GUID_CPU, GUID_BOOST, boost);
+                PowerWriteDCValueIndex(IntPtr.Zero, overlayGuid, GUID_CPU, GUID_BOOST, boost);
+                PowerSetActiveOverlayScheme(overlayGuid);
+            }
 
             Logger.WriteLine("Boost " + boost);
         }
@@ -175,6 +166,19 @@ namespace GHelper.Mode
         public static void SetCPUMaxFreq(int mhz)
         {
             mhz = mhz <= 0 ? 0 : Math.Clamp(mhz, 800, 6000);
+
+            // On AMD Strix Point / CPPC2 in Windows 11, Efficient boost modes (3, 4, 6) ignore PROCFREQMAX.
+            // Switch to Enabled (1) / Aggressive (2) when a MHz cap is active so Windows enforces the cap strictly.
+            if (mhz > 0)
+            {
+                int curBoost = GetCPUBoost();
+                if (curBoost is 3 or 4 or 6)
+                {
+                    int targetBoost = curBoost == 4 ? 2 : 1;
+                    SetCPUBoost(targetBoost);
+                    Logger.WriteLine($"CPU Max Freq: switched Boost {curBoost} -> {targetBoost} to enforce {mhz} MHz cap");
+                }
+            }
 
             Guid activeSchemeGuid = GetActiveScheme();
             uint baseRes = WriteCpuMaxFreqToGuid(activeSchemeGuid, mhz);
