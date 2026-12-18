@@ -152,25 +152,43 @@ namespace GHelper.Mode
 
         public static int GetCPUMaxFreq()
         {
+            if (PowerGetEffectiveOverlayScheme(out Guid overlayGuid) == 0 && overlayGuid != Guid.Empty)
+            {
+                if (PowerReadACValueIndex(IntPtr.Zero, overlayGuid, GUID_CPU, GUID_PROCFREQMAX, out IntPtr ovVal) == 0)
+                    return ovVal.ToInt32();
+            }
+
             Guid activeSchemeGuid = GetActiveScheme();
             UInt32 res = PowerReadACValueIndex(IntPtr.Zero, activeSchemeGuid, GUID_CPU, GUID_PROCFREQMAX, out IntPtr val);
             return res == 0 ? val.ToInt32() : 0;
         }
 
+        private static uint WriteCpuMaxFreqToGuid(Guid targetGuid, int mhz)
+        {
+            uint r1 = PowerWriteACValueIndex(IntPtr.Zero, targetGuid, GUID_CPU, GUID_PROCFREQMAX, mhz);
+            uint r2 = PowerWriteDCValueIndex(IntPtr.Zero, targetGuid, GUID_CPU, GUID_PROCFREQMAX, mhz);
+            uint r3 = PowerWriteACValueIndex(IntPtr.Zero, targetGuid, GUID_CPU, GUID_PROCFREQMAX1, mhz);
+            uint r4 = PowerWriteDCValueIndex(IntPtr.Zero, targetGuid, GUID_CPU, GUID_PROCFREQMAX1, mhz);
+            return r1 | r2 | r3 | r4;
+        }
+
         public static void SetCPUMaxFreq(int mhz)
         {
             mhz = mhz <= 0 ? 0 : Math.Clamp(mhz, 800, 6000);
-            if (mhz == GetCPUMaxFreq()) return;
 
             Guid activeSchemeGuid = GetActiveScheme();
-
-            PowerWriteACValueIndex(IntPtr.Zero, activeSchemeGuid, GUID_CPU, GUID_PROCFREQMAX, mhz);
-            PowerWriteDCValueIndex(IntPtr.Zero, activeSchemeGuid, GUID_CPU, GUID_PROCFREQMAX, mhz);
-            PowerWriteACValueIndex(IntPtr.Zero, activeSchemeGuid, GUID_CPU, GUID_PROCFREQMAX1, mhz);
-            PowerWriteDCValueIndex(IntPtr.Zero, activeSchemeGuid, GUID_CPU, GUID_PROCFREQMAX1, mhz);
+            uint baseRes = WriteCpuMaxFreqToGuid(activeSchemeGuid, mhz);
             PowerSetActiveScheme(IntPtr.Zero, activeSchemeGuid);
 
-            Logger.WriteLine($"CPU Max Freq: {mhz} MHz");
+            uint ovRes = 0;
+            bool hasOverlay = PowerGetEffectiveOverlayScheme(out Guid overlayGuid) == 0 && overlayGuid != Guid.Empty;
+            if (hasOverlay)
+            {
+                ovRes = WriteCpuMaxFreqToGuid(overlayGuid, mhz);
+                PowerSetActiveOverlayScheme(overlayGuid);
+            }
+
+            Logger.WriteLine($"CPU Max Freq: {mhz} MHz (scheme={baseRes}, overlay={(hasOverlay ? ovRes.ToString() : "none")})");
         }
 
         public static string GetPowerMode()
