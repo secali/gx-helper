@@ -165,6 +165,11 @@ namespace GHelper.Mode
                     await Task.Delay(TimeSpan.FromMilliseconds(1000), ct);
                     ct.ThrowIfCancellationRequested();
                     AutoPower();
+
+                    // Re-apply CPU Max MHz after ACPI PerformanceMode & AutoPower finish so ASUS/AMD PPM does not override the cap
+                    int postCpuMaxMhz = AppConfig.GetMode("cpu_max_mhz");
+                    if (postCpuMaxMhz > 0)
+                        PowerNative.SetCPUMaxFreq(postCpuMaxMhz);
                     
                     var command = AppConfig.GetModeString("mode_command");
                     if (command is not null)
