@@ -674,13 +674,8 @@ namespace GHelper
 
         private void ButtonCores_Click(object? sender, EventArgs e)
         {
-            DialogResult dialogResult = MessageBox.Show(Properties.Strings.AlertAPUMemoryRestart, Properties.Strings.AlertAPUMemoryRestartTitle, MessageBoxButtons.YesNo);
-
-            if (dialogResult == DialogResult.Yes)
-            {
-                Program.acpi.SetCores(coresMinE + comboCoresE.SelectedIndex, coresMinP + comboCoresP.SelectedIndex);
-                Process.Start("shutdown", "/r /t 1");
-            }
+            Program.acpi.SetCores(coresMinE + comboCoresE.SelectedIndex, coresMinP + comboCoresP.SelectedIndex);
+            PromptRestart("La configuración de núcleos de CPU requiere reiniciar el equipo para aplicarse.");
         }
 
 
@@ -753,11 +748,7 @@ namespace GHelper
                 AppConfig.Set("vram_mem", vramOptions[mem]);
             }
 
-            DialogResult dialogResult = MessageBox.Show(Properties.Strings.AlertAPUMemoryRestart, Properties.Strings.AlertAPUMemoryRestartTitle, MessageBoxButtons.YesNo);
-            if (dialogResult == DialogResult.Yes)
-            {
-                Process.Start("shutdown", "/r /t 1");
-            }
+            PromptRestart("El cambio de memoria asignada a la GPU (VRAM) requiere reiniciar el equipo para aplicarse.");
 
         }
 
@@ -1354,14 +1345,16 @@ namespace GHelper
             btnResetVram.Click += (_, _) =>
             {
                 var snap = VramDiagnostics.Capture();
-                if (!snap.PagefileSystemManaged)
-                    VramDiagnostics.RevertPagefileToAuto();
+                bool revertedPagefile = !snap.PagefileSystemManaged && VramDiagnostics.RevertPagefileToAuto();
 
                 var cfg = TuningConfig.Current;
                 cfg.VramAuto = new VramAutoSettings();
                 TuningConfig.Save(cfg);
                 LoadTuningValues();
                 RefreshVramDiagnostics();
+
+                if (revertedPagefile)
+                    PromptRestart("Se ha revertido la memoria virtual a 'Administrado por el sistema'. Requiere reiniciar el equipo para aplicarse.");
             };
 
             actionBtns.Controls.Add(btnGameCompat, 0, 0);
@@ -1611,10 +1604,10 @@ namespace GHelper
                         cfg.VramAuto.AutoPagefileEnabled = wantOptimal;
                         TuningConfig.Save(cfg);
                         RefreshVramDiagnostics();
-                        if (_lblVramWatchdogStatus is not null)
-                            _lblVramWatchdogStatus.Text = wantOptimal
-                                ? $"Pagefile configurado ({snap.RecommendedPagefileInitMb / 1024}–{snap.RecommendedPagefileMaxMb / 1024} GB). Reinicia para aplicar."
-                                : "Pagefile revertido a Automático. Reinicia para aplicar.";
+                        string msg = wantOptimal
+                            ? $"Se ha configurado la memoria virtual óptima ({snap.RecommendedPagefileInitMb / 1024}–{snap.RecommendedPagefileMaxMb / 1024} GB). Requiere reiniciar el equipo para aplicarse."
+                            : "Se ha revertido la memoria virtual a 'Administrado por el sistema'. Requiere reiniciar el equipo para aplicarse.";
+                        PromptRestart(msg);
                     }
                     else
                     {
@@ -1676,6 +1669,28 @@ namespace GHelper
 
             TuningConfig.Save(cfg);
             RefreshTuningStatus();
+        }
+
+        private void PromptRestart(string message)
+        {
+            var btnNow = new TaskDialogButton("Reiniciar ahora");
+            var btnLater = new TaskDialogButton("Reiniciar y aplicar más tarde");
+
+            var page = new TaskDialogPage
+            {
+                Caption = "Reinicio necesario",
+                Heading = "Es necesario reiniciar Windows",
+                Text = message,
+                Icon = TaskDialogIcon.Warning,
+                DefaultButton = btnLater,
+                Buttons = { btnNow, btnLater }
+            };
+
+            var clicked = TaskDialog.ShowDialog(this, page);
+            if (clicked == btnNow)
+            {
+                Process.Start("shutdown", "/r /t 1");
+            }
         }
     }
 }
