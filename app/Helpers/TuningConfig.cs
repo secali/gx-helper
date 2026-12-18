@@ -23,6 +23,9 @@ namespace GHelper.Helpers
         [JsonPropertyName("optimizer")]
         public OptimizerSettings Optimizer { get; set; } = new();
 
+        [JsonPropertyName("vram_auto")]
+        public VramAutoSettings VramAuto { get; set; } = new();
+
         [JsonPropertyName("game_profiles")]
         public Dictionary<string, GameProfile> GameProfiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     }
@@ -133,6 +136,41 @@ namespace GHelper.Helpers
 
         [JsonPropertyName("game_profiles_enabled")]
         public bool GameProfilesEnabled { get; set; } = true;
+    }
+
+    public sealed class VramAutoSettings
+    {
+        [JsonPropertyName("enabled")]
+        public bool Enabled { get; set; } = true;
+
+        [JsonPropertyName("only_in_auto_mode")]
+        public bool OnlyInAutoMode { get; set; } = true;
+
+        [JsonPropertyName("trim_on_game_start")]
+        public bool TrimOnGameStart { get; set; } = true;
+
+        [JsonPropertyName("toast_on_high_commit")]
+        public bool ToastOnHighCommit { get; set; } = true;
+
+        [JsonPropertyName("commit_threshold_pct")]
+        public int CommitThresholdPct { get; set; } = 90;
+
+        [JsonPropertyName("background_whitelist")]
+        public List<string> BackgroundWhitelist { get; set; } =
+        [
+            "chrome",
+            "msedge",
+            "firefox",
+            "brave",
+            "opera",
+            "discord",
+            "spotify",
+            "teams",
+            "ms-teams",
+            "slack",
+            "steamwebhelper",
+            "epicwebhelper"
+        ];
     }
 
     public sealed class GameProfile
@@ -278,6 +316,10 @@ namespace GHelper.Helpers
             data.Optimizer.OvershootMarginW = Math.Max(1.0, data.Optimizer.OvershootMarginW);
             data.Optimizer.OvershootMarginRatio = Math.Clamp(data.Optimizer.OvershootMarginRatio, 0.02, 1.0);
             data.Optimizer.OvershootSevereRatio = Math.Clamp(data.Optimizer.OvershootSevereRatio, 1.1, 3.0);
+
+            data.VramAuto ??= new VramAutoSettings();
+            data.VramAuto.CommitThresholdPct = Math.Clamp(data.VramAuto.CommitThresholdPct, 70, 98);
+            data.VramAuto.BackgroundWhitelist ??= [];
 
             var profiles = new Dictionary<string, GameProfile>(StringComparer.OrdinalIgnoreCase);
             if (data.GameProfiles is not null)

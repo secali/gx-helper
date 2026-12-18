@@ -1,4 +1,5 @@
 using GHelper.Ally;
+using GHelper.Gpu;
 using GHelper.Helpers;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -46,6 +47,16 @@ namespace GHelper.Mode
         public static int OvershootRecoveries { get; private set; }
         public static string LastOvershootEvent { get; private set; } = "";
         public static int LastMeasuredPowerW { get; private set; }
+
+        // VRAM Auto watchdog state
+        private static int _vramTickCounter;
+        private static string _lastTrimmedGame = "";
+        private static long _lastGameTrimMs;
+        private static long _lastCommitTrimMs;
+
+        public static int VramTrimCount { get; private set; }
+        public static long VramLastFreedMb { get; private set; }
+        public static string LastVramEvent { get; private set; } = "";
 
         private sealed class BaselineSnapshot
         {
@@ -126,6 +137,7 @@ namespace GHelper.Mode
             {
                 CheckGameProfiles();
                 CheckAntiOvershoot();
+                CheckVramWatchdog();
             }
             catch (Exception ex)
             {
@@ -351,6 +363,74 @@ namespace GHelper.Mode
             _recoverCleanTicks = 0;
             _stage = 0;
             _cooldownIndex = 0;
+        }
+
+        private static void CheckVramWatchdog()
+        {
+            var cfg = TuningConfig.Current.VramAuto;
+            if (!cfg.Enabled) return;
+
+            _vramTickCounter++;
+            if (_vramTickCounter < 3) return; // ~6 seconds
+            _vramTickCounter = 0;
+
+            var snap = VramDiagnostics.Capture();
+            if (cfg.OnlyInAutoMode && !snap.IsAutoVram) return;
+
+            long nowMs = Environment.TickCount64;
+            string fg = GetForegroundProcessName();
+
+            // 1. Emergency trim on high commit
+            if (snap.CommitUsedPct >= cfg.CommitThresholdPct && nowMs - _lastCommitTrimMs >= 120_000)
+            {
+                _lastCommitTrimMs = nowMs;
+                var (count, freedMb) = VramDiagnostics.TrimBackgroundProcesses(cfg.BackgroundWhitelist, fg);
+                VramTrimCount++;
+                VramLastFreedMb = freedMb;
+                LastVramEvent = $"{DateTime.Now:HH:mm:ss} commit {snap.CommitUsedPct}% → -{freedMb} MB ({count} apps)";
+                Logger.WriteLine($"VRAM Watchdog: {LastVramEvent}");
+
+                if (cfg.ToastOnHighCommit)
+                    RunOnUi(() => Program.toast?.RunToast($"Commit {snap.CommitUsedPct}% · Liberados {freedMb} MB", ToastIcon.Battery));
+                return;
+            }
+
+            // 2. Trim background apps when a game starts
+            if (!cfg.TrimOnGameStart || string.IsNullOrEmpty(fg) || _transientOverlayProcesses.Contains(fg))
+                return;
+
+            if (string.Equals(fg, _lastTrimmedGame, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            bool isGame = !string.IsNullOrEmpty(_activeProfileProcess) &&
+                          string.Equals(_activeProfileProcess, fg, StringComparison.OrdinalIgnoreCase);
+
+            if (!isGame)
+            {
+                int gpuUse = (HardwareControl.GpuControl as GHelper.Gpu.AMD.AmdGpuControl)?.GetiGpuUse()
+                             ?? HardwareControl.GpuControl?.GetGpuUse()
+                             ?? 0;
+                if (gpuUse >= 25 &&
+                    !string.Equals(fg, "explorer", StringComparison.OrdinalIgnoreCase) &&
+                    !cfg.BackgroundWhitelist.Contains(fg, StringComparer.OrdinalIgnoreCase))
+                {
+                    isGame = true;
+                }
+            }
+
+            if (isGame && nowMs - _lastGameTrimMs >= 60_000)
+            {
+                _lastTrimmedGame = fg;
+                _lastGameTrimMs = nowMs;
+                var (count, freedMb) = VramDiagnostics.TrimBackgroundProcesses(cfg.BackgroundWhitelist, fg);
+                if (count > 0)
+                {
+                    VramTrimCount++;
+                    VramLastFreedMb = freedMb;
+                    LastVramEvent = $"{DateTime.Now:HH:mm:ss} inicio {fg} → -{freedMb} MB ({count} apps)";
+                    Logger.WriteLine($"VRAM Watchdog: {LastVramEvent}");
+                }
+            }
         }
     }
 }

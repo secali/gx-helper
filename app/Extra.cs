@@ -24,8 +24,10 @@ namespace GHelper
 
         private Panel? _panelGeneralTab;
         private Panel? _panelTuningTab;
+        private Panel? _panelVramTab;
         private RButton? _btnTabGeneral;
         private RButton? _btnTabTuning;
+        private RButton? _btnTabVram;
         private RCheckBox? _chkOvershoot;
         private RCheckBox? _chkAutoLearning;
         private RButton? _btnClearLearning;
@@ -39,6 +41,16 @@ namespace GHelper
         private RComboBox? _comboBrightnessMode;
         private RCheckBox? _chkApiEnabled;
         private RCheckBox? _chkMcpEnabled;
+        private Label? _lblVramAdapter;
+        private Label? _lblVramMem;
+        private Label? _lblVramBudget;
+        private Label? _lblVramCommit;
+        private Label? _lblVramHealth;
+        private Label? _lblVramWatchdogStatus;
+        private RCheckBox? _chkVramWatchdog;
+        private RCheckBox? _chkVramOnlyAuto;
+        private RCheckBox? _chkVramTrimGame;
+        private RCheckBox? _chkVramToast;
         private readonly List<Label> _tuningSectionLabels = new();
         private readonly ToolTip _tuningToolTip = new()
         {
@@ -1055,12 +1067,13 @@ namespace GHelper
             {
                 Dock = DockStyle.Top,
                 Height = (int)(36 * scale),
-                ColumnCount = 2,
+                ColumnCount = 3,
                 Margin = new Padding(0, 0, 0, (int)(8 * scale)),
                 Padding = new Padding(0, 0, 0, (int)(6 * scale))
             };
-            panelTabs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-            panelTabs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            panelTabs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33F));
+            panelTabs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.34F));
+            panelTabs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33F));
 
             _btnTabGeneral = new RButton
             {
@@ -1070,7 +1083,7 @@ namespace GHelper
                 BorderColor = colorStandard,
                 Activated = true,
                 Dock = DockStyle.Fill,
-                Margin = new Padding(0, 0, (int)(4 * scale), 0)
+                Margin = new Padding(0, 0, (int)(3 * scale), 0)
             };
             _btnTabTuning = new RButton
             {
@@ -1080,13 +1093,25 @@ namespace GHelper
                 BorderColor = colorStandard,
                 Activated = false,
                 Dock = DockStyle.Fill,
-                Margin = new Padding((int)(4 * scale), 0, 0, 0)
+                Margin = new Padding((int)(3 * scale), 0, (int)(3 * scale), 0)
+            };
+            _btnTabVram = new RButton
+            {
+                Text = "VRAM",
+                Secondary = true,
+                BorderRadius = 4,
+                BorderColor = colorStandard,
+                Activated = false,
+                Dock = DockStyle.Fill,
+                Margin = new Padding((int)(3 * scale), 0, 0, 0)
             };
             _btnTabGeneral.Click += (_, _) => ShowTab(0);
             _btnTabTuning.Click += (_, _) => ShowTab(1);
+            _btnTabVram.Click += (_, _) => ShowTab(2);
 
             panelTabs.Controls.Add(_btnTabGeneral, 0, 0);
             panelTabs.Controls.Add(_btnTabTuning, 1, 0);
+            panelTabs.Controls.Add(_btnTabVram, 2, 0);
 
             _panelTuningTab = new Panel
             {
@@ -1208,12 +1233,16 @@ namespace GHelper
 
             _panelTuningTab.Controls.Add(root);
 
+            BuildVramTab(scale);
+
+            Controls.Add(_panelVramTab!);
             Controls.Add(_panelTuningTab);
             Controls.Add(_panelGeneralTab);
             Controls.Add(panelTabs);
 
             LoadTuningValues();
             WireTuningEvents();
+            RefreshVramDiagnostics();
 
             TuningConfig.OnChanged += OnTuningConfigChangedInExtra;
             FormClosed += (_, _) =>
@@ -1223,17 +1252,192 @@ namespace GHelper
             };
         }
 
+        private void BuildVramTab(float scale)
+        {
+            _panelVramTab = new Panel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Dock = DockStyle.Top,
+                Visible = false,
+                Padding = new Padding((int)(10 * scale), (int)(4 * scale), (int)(10 * scale), (int)(6 * scale))
+            };
+
+            var root = new TableLayoutPanel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                Dock = DockStyle.Top
+            };
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+
+            // 1. Diagnóstico en vivo
+            root.Controls.Add(MakeTuningSection("Diagnóstico VRAM / Memoria (DXGI)"));
+            _lblVramAdapter = MakeVramInfoLabel();
+            _lblVramMem = MakeVramInfoLabel();
+            _lblVramBudget = MakeVramInfoLabel();
+            _lblVramCommit = MakeVramInfoLabel();
+            _lblVramHealth = new Label
+            {
+                AutoSize = true,
+                Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+                Margin = new Padding(2, 4, 2, 6)
+            };
+            root.Controls.Add(_lblVramAdapter);
+            root.Controls.Add(_lblVramMem);
+            root.Controls.Add(_lblVramBudget);
+            root.Controls.Add(_lblVramCommit);
+            root.Controls.Add(_lblVramHealth);
+
+            var diagBtns = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                Height = (int)(30 * scale),
+                ColumnCount = 3,
+                Margin = new Padding(0, 0, 0, (int)(6 * scale))
+            };
+            diagBtns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33F));
+            diagBtns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.34F));
+            diagBtns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33F));
+
+            var btnRefresh = new RButton { Text = "Actualizar", Secondary = true, BorderRadius = 4, Dock = DockStyle.Fill, Margin = new Padding(0, 0, 3, 0) };
+            var btnCopy = new RButton { Text = "Copiar informe", Secondary = true, BorderRadius = 4, Dock = DockStyle.Fill, Margin = new Padding(3, 0, 3, 0) };
+            var btnPagefile = new RButton { Text = "Memoria virtual...", Secondary = true, BorderRadius = 4, Dock = DockStyle.Fill, Margin = new Padding(3, 0, 0, 0) };
+
+            btnRefresh.Click += (_, _) => RefreshVramDiagnostics();
+            btnCopy.Click += (_, _) => CopyVramReport();
+            btnPagefile.Click += (_, _) =>
+            {
+                try { Process.Start(new ProcessStartInfo("SystemPropertiesPerformance.exe") { UseShellExecute = true }); } catch { }
+            };
+
+            diagBtns.Controls.Add(btnRefresh, 0, 0);
+            diagBtns.Controls.Add(btnCopy, 1, 0);
+            diagBtns.Controls.Add(btnPagefile, 2, 0);
+            root.Controls.Add(diagBtns);
+
+            // 2. Watchdog VRAM Auto (100% revertible, seguro con anti-cheats)
+            root.Controls.Add(MakeTuningSection("Watchdog VRAM Auto (reversible · sin anti-cheat)"));
+            _chkVramWatchdog = MakeTuningCheck("Activar Watchdog VRAM Auto");
+            _chkVramOnlyAuto = MakeTuningCheck("Actuar solo cuando BIOS VRAM esté en Auto");
+            _chkVramTrimGame = MakeTuningCheck("Liberar apps en 2.º plano al iniciar juego");
+            _chkVramToast = MakeTuningCheck("Avisar si el commit supera el 90%");
+            root.Controls.Add(_chkVramWatchdog);
+            root.Controls.Add(_chkVramOnlyAuto);
+            root.Controls.Add(_chkVramTrimGame);
+            root.Controls.Add(_chkVramToast);
+
+            _lblVramWatchdogStatus = new Label
+            {
+                AutoSize = true,
+                Font = new Font("Segoe UI", 8F),
+                Margin = new Padding(2, 3, 2, 6)
+            };
+            root.Controls.Add(_lblVramWatchdogStatus);
+
+            var actionBtns = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                Height = (int)(30 * scale),
+                ColumnCount = 2,
+                Margin = new Padding(0)
+            };
+            actionBtns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60F));
+            actionBtns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40F));
+
+            var btnTrimNow = new RButton { Text = "Liberar 2.º plano ahora", Secondary = true, BorderRadius = 4, Dock = DockStyle.Fill, Margin = new Padding(0, 0, 4, 0) };
+            var btnResetVram = new RButton { Text = "Restablecer", Secondary = true, BorderRadius = 4, Dock = DockStyle.Fill, Margin = new Padding(4, 0, 0, 0) };
+
+            btnTrimNow.Click += (_, _) =>
+            {
+                var cfg = TuningConfig.Current.VramAuto;
+                var (count, freedMb) = VramDiagnostics.TrimBackgroundProcesses(cfg.BackgroundWhitelist, PowerOptimizer.GetForegroundProcessName());
+                RefreshVramDiagnostics();
+                if (_lblVramWatchdogStatus is not null)
+                    _lblVramWatchdogStatus.Text = $"Manual: liberados {freedMb} MB ({count} apps en 2.º plano)";
+            };
+            btnResetVram.Click += (_, _) =>
+            {
+                var cfg = TuningConfig.Current;
+                cfg.VramAuto = new VramAutoSettings();
+                TuningConfig.Save(cfg);
+                LoadTuningValues();
+                RefreshVramDiagnostics();
+            };
+
+            actionBtns.Controls.Add(btnTrimNow, 0, 0);
+            actionBtns.Controls.Add(btnResetVram, 1, 0);
+            root.Controls.Add(actionBtns);
+
+            // Tooltips
+            _tuningToolTip.SetToolTip(_chkVramWatchdog, "Vigila el commit y la RAM disponible para evitar crashes en modo VRAM Auto. Totalmente reversible al desmarcarlo.");
+            _tuningToolTip.SetToolTip(_chkVramOnlyAuto, "Si está marcado, el Watchdog solo interviene cuando la BIOS está en VRAM Auto (≤2 GB dedicados).");
+            _tuningToolTip.SetToolTip(_chkVramTrimGame, "Al abrir un juego recorta memoria en caché únicamente de apps en 2.º plano de lista blanca (navegadores, Discord, Spotify...). Nunca toca el juego ni anti-cheats.");
+            _tuningToolTip.SetToolTip(_chkVramToast, "Muestra una notificación breve si el commit del sistema supera el umbral crítico.");
+            _tuningToolTip.SetToolTip(btnTrimNow, "Ejecuta una liberación segura sobre apps en 2.º plano de la lista blanca para dejar más RAM compartida libre.");
+            _tuningToolTip.SetToolTip(btnResetVram, "Restaura los valores por defecto de la sección VRAM Auto.");
+            _tuningToolTip.SetToolTip(btnPagefile, "Abre la ventana de Windows para comprobar que el archivo de paginación está en 'Administrado por el sistema'.");
+
+            _panelVramTab.Controls.Add(root);
+        }
+
+        private static Label MakeVramInfoLabel()
+        {
+            return new Label
+            {
+                AutoSize = true,
+                Font = new Font("Segoe UI", 8.5F),
+                Margin = new Padding(2, 1, 2, 1)
+            };
+        }
+
+        private void RefreshVramDiagnostics()
+        {
+            if (_lblVramAdapter is null || _lblVramMem is null || _lblVramBudget is null ||
+                _lblVramCommit is null || _lblVramHealth is null || _lblVramWatchdogStatus is null)
+                return;
+
+            var s = VramDiagnostics.Capture();
+            _lblVramAdapter.Text = $"GPU: {s.AdapterName}  ·  BIOS: {s.BiosVramSetting}";
+            _lblVramMem.Text = $"DXGI Dedicada: {s.DedicatedMb} MB  ·  Compartida máx: {s.SharedMaxMb} MB";
+            _lblVramBudget.Text = $"LOCAL: {s.LocalUsageMb} / {s.LocalBudgetMb} MB  ·  NON-LOCAL: {s.NonLocalUsageMb} / {s.NonLocalBudgetMb} MB";
+            _lblVramCommit.Text = $"RAM libre: {s.RamAvailMb} / {s.RamTotalMb} MB  ·  Commit: {s.CommitUsedPct}% ({s.CommitUsedMb}/{s.CommitTotalMb} MB)  ·  Pagefile: {s.PagefileDetail}";
+            _lblVramHealth.Text = s.HealthSummary;
+            _lblVramHealth.ForeColor = s.IsHealthy ? colorEco : colorCustom;
+
+            string lastEv = string.IsNullOrEmpty(PowerOptimizer.LastVramEvent) ? "ninguno" : PowerOptimizer.LastVramEvent;
+            _lblVramWatchdogStatus.Text = $"Watchdog · Recortes: {PowerOptimizer.VramTrimCount} · Último: {lastEv}";
+            _lblVramWatchdogStatus.ForeColor = colorGray;
+        }
+
+        private static void CopyVramReport()
+        {
+            string report = VramDiagnostics.FormatReport(VramDiagnostics.Capture());
+            var t = new Thread(() =>
+            {
+                try { Clipboard.SetText(report); } catch { }
+            });
+            t.SetApartmentState(ApartmentState.STA);
+            t.Start();
+            t.Join();
+        }
+
         public void ShowTab(int index)
         {
-            if (_panelGeneralTab is null || _panelTuningTab is null || _btnTabGeneral is null || _btnTabTuning is null)
+            if (_panelGeneralTab is null || _panelTuningTab is null || _panelVramTab is null ||
+                _btnTabGeneral is null || _btnTabTuning is null || _btnTabVram is null)
                 return;
 
             SuspendLayout();
             _panelGeneralTab.Visible = index == 0;
             _panelTuningTab.Visible = index == 1;
+            _panelVramTab.Visible = index == 2;
             _btnTabGeneral.Activated = index == 0;
             _btnTabTuning.Activated = index == 1;
+            _btnTabVram.Activated = index == 2;
             if (index == 1) RefreshTuningStatus();
+            if (index == 2) RefreshVramDiagnostics();
             ResumeLayout(true);
             PerformLayout();
 
@@ -1342,6 +1546,11 @@ namespace GHelper
             _chkApiEnabled.Checked = cfg.Api.Enabled;
             _chkMcpEnabled.Checked = cfg.Api.EnableMcp;
 
+            if (_chkVramWatchdog is not null) _chkVramWatchdog.Checked = cfg.VramAuto.Enabled;
+            if (_chkVramOnlyAuto is not null) _chkVramOnlyAuto.Checked = cfg.VramAuto.OnlyInAutoMode;
+            if (_chkVramTrimGame is not null) _chkVramTrimGame.Checked = cfg.VramAuto.TrimOnGameStart;
+            if (_chkVramToast is not null) _chkVramToast.Checked = cfg.VramAuto.ToastOnHighCommit;
+
             RefreshTuningStatus();
             _loadingTuning = false;
         }
@@ -1377,6 +1586,10 @@ namespace GHelper
                 };
             _chkApiEnabled.CheckedChanged += (_, _) => SaveTuningFromUi();
             _chkMcpEnabled.CheckedChanged += (_, _) => SaveTuningFromUi();
+            if (_chkVramWatchdog is not null) _chkVramWatchdog.CheckedChanged += (_, _) => SaveTuningFromUi();
+            if (_chkVramOnlyAuto is not null) _chkVramOnlyAuto.CheckedChanged += (_, _) => SaveTuningFromUi();
+            if (_chkVramTrimGame is not null) _chkVramTrimGame.CheckedChanged += (_, _) => SaveTuningFromUi();
+            if (_chkVramToast is not null) _chkVramToast.CheckedChanged += (_, _) => SaveTuningFromUi();
 
             _btnClearLearning.Click += (_, _) =>
             {
@@ -1422,6 +1635,11 @@ namespace GHelper
 
             cfg.Api.Enabled = _chkApiEnabled.Checked;
             cfg.Api.EnableMcp = _chkMcpEnabled.Checked;
+
+            if (_chkVramWatchdog is not null) cfg.VramAuto.Enabled = _chkVramWatchdog.Checked;
+            if (_chkVramOnlyAuto is not null) cfg.VramAuto.OnlyInAutoMode = _chkVramOnlyAuto.Checked;
+            if (_chkVramTrimGame is not null) cfg.VramAuto.TrimOnGameStart = _chkVramTrimGame.Checked;
+            if (_chkVramToast is not null) cfg.VramAuto.ToastOnHighCommit = _chkVramToast.Checked;
 
             TuningConfig.Save(cfg);
             RefreshTuningStatus();

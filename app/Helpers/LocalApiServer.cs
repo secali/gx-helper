@@ -198,6 +198,23 @@ namespace GHelper.Helpers
                     return;
                 }
 
+                if (path == "/api/vram" && method == "GET")
+                {
+                    await WriteJson(res, 200, new
+                    {
+                        snapshot = GHelper.Gpu.VramDiagnostics.Capture(),
+                        watchdog = new
+                        {
+                            enabled = TuningConfig.Current.VramAuto.Enabled,
+                            only_in_auto_mode = TuningConfig.Current.VramAuto.OnlyInAutoMode,
+                            trim_count = GHelper.Mode.PowerOptimizer.VramTrimCount,
+                            last_freed_mb = GHelper.Mode.PowerOptimizer.VramLastFreedMb,
+                            last_event = GHelper.Mode.PowerOptimizer.LastVramEvent
+                        }
+                    });
+                    return;
+                }
+
                 if (path == "/api/action" && method == "POST")
                 {
                     string body = await ReadBody(req);
